@@ -1,0 +1,14 @@
+flowchart TB
+    accTitle: Runtime 的调度与恢复
+    accDescr: 任务经过排队、调度与执行。发生中断时，根据检查点和外部状态决定下一步。
+    queued("任务入队") --> scheduled("调度与分配资源")
+    scheduled --> running("执行并记录状态")
+    running -->|完成| finished("保存执行结果")
+    running -->|中断| recover("读取检查点与外部状态")
+    recover -->|可以继续| running
+    recover -->|需要介入| review("等待人工确认")
+
+    classDef runtime fill:#f5eee0,stroke:#b39a68,color:#62471e
+    classDef recovery fill:#f1f5f9,stroke:#8497b0,color:#263343
+    class queued,scheduled,running,finished runtime
+    class recover,review recovery

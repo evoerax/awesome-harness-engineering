@@ -1,0 +1,9 @@
+{
+  "name": "awesome-harness-engineering",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix app-varydocs run dev --",
+    "check": "npm --prefix app-varydocs run check",
+    "build": "npm --prefix app-varydocs run build"
+  }
+}
