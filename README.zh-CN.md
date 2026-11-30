@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文**
 
+![Awesome Harness Engineering 与 Agent Anatomy 封面，右侧是四层电路板。](docs/brand/agent-anatomy-banner.webp)
+
 > 跨平台 AI 编程 Agent 工具精选集 — 适用于 Claude Code、Cursor、Codex、OpenClaw 等。
 
 ---
@@ -25,6 +27,20 @@ AI 编程 Agent 的能力取决于两件事：**运行平台（Harness）** 和 
 ├── Antigravity
 └── ...
 ```
+
+---
+
+## Agent Anatomy
+
+探索 [四层技术图谱](docs/anatomy/taxonomy.zh-CN.md) 与首篇 [Context Compaction 专题](docs/anatomy/context-compaction.zh-CN.md)。中文专题和交互图谱位于 [Agent Anatomy 文档站](app-varydocs/)。
+
+[![Agent 四层架构，包括 Workspace、Harness、Runtime 和 Environment。](docs/diagrams/agent-anatomy-layers.webp)](docs/diagrams/agent-anatomy-layers.webp)
+
+浏览器专题对比 Managed、Attached、Embedded 和 Remote 四种运行方式。[阅读 Browser Use 专题](docs/anatomy/browser-use.zh-CN.md)。
+
+[![浏览器运行方式的英文预览，展示 Attached 模式。](docs/screenshots/browser-runtime-modes.webp)](docs/screenshots/browser-runtime-modes.webp)
+
+在仓库根目录执行 `npm ci --prefix app-varydocs` 安装依赖，再执行 `npm run dev`，打开终端显示的地址下的 `/docs/`。执行 `npm run check` 可校验文档，执行 `npm run build` 可将站点导出到 `app-varydocs/out/`。
 
 ---
 
@@ -476,12 +492,6 @@ graph TD
 | gstack | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ |
 
 ---
-
-## Agent Anatomy
-
-探索 [四层技术图谱](docs/anatomy/taxonomy.zh-CN.md) 与首篇 [Context Compaction 专题](docs/anatomy/context-compaction.zh-CN.md)。浏览器专题见 [Browser Use](docs/anatomy/browser-use.zh-CN.md)。中文专题和交互图谱位于 [Agent Anatomy 文档站](app-varydocs/)。
-
-在仓库根目录执行 `npm ci --prefix app-varydocs` 安装依赖，再执行 `npm run dev`，打开终端显示的地址下的 `/docs/`。执行 `npm run check` 可校验文档，执行 `npm run build` 可将站点导出到 `app-varydocs/out/`。
 
 ## 项目结构
 
