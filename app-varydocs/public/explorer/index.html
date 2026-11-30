@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Explore the components of an AI agent context compaction, and browser use.">
+  <meta name="page-type" content="software"><meta name="site-kind" content="software">
+  <link rel="icon" href="data:,">
+  <title>Agent Anatomy — Awesome Harness Engineering</title><link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#map">跳到技术图谱</a>
+<header class="header wrap"><a class="brand" href="#top"><span class="mark">✳</span> AGENT ANATOMY</a><nav aria-label="主导航"><a href="#map">技术图谱</a><a href="#compaction">上下文压缩</a><a href="#browser">浏览器</a><a href="https://github.com/evoerax/awesome-harness-engineering">GitHub ↗</a></nav></header>
+<main id="top">
+<section class="hero wrap"><div class="hero-copy"><p class="eyebrow">AWESOME HARNESS ENGINEERING / 研究图谱</p><h1>把 Agent<br><em>拆开来看。</em></h1><p class="intro">从人与 Agent 的交互，到上下文、执行环境与持久化。沿着系统的每一层，理解智能体如何工作。</p><a class="button" href="#map">探索四层图谱 <span>↘</span></a></div><div class="hero-visual" aria-label="Agent 四层结构示意"><div class="visual-top"><span>SYSTEM OVERVIEW</span><span>4 LAYERS</span></div><div class="orbit"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="core"><span>AGENT</span><b>◎</b><small>ANATOMY</small></div><span class="node n1">WORKSPACE</span><span class="node n2">HARNESS</span><span class="node n3">RUNTIME</span><span class="node n4">ENVIRONMENT</span></div><div class="visual-bottom"><span>交互 / 逻辑 / 执行 / 环境</span><span>OPEN RESEARCH</span></div></div></section>
+<section id="map" class="map-section"><div class="wrap"><div class="section-heading"><div><p class="eyebrow">THE FOUR LAYERS</p><h2>从四个角度，<br>理解一个系统。</h2></div><p>选择一层，查看它负责的问题和组成模块。实际系统中的边界可以交叠。</p></div><div class="map-grid"><div class="layer-list" role="tablist" aria-label="Agent 四层图谱"><button role="tab" id="tab-workspace" aria-selected="true" aria-controls="layer-panel" data-layer="workspace"><span>01</span><strong>Workspace</strong><small>人机交互</small><b>↗</b></button><button role="tab" id="tab-harness" aria-selected="false" aria-controls="layer-panel" data-layer="harness"><span>02</span><strong>Harness</strong><small>智能体逻辑</small><b>↗</b></button><button role="tab" id="tab-runtime" aria-selected="false" aria-controls="layer-panel" data-layer="runtime"><span>03</span><strong>Runtime</strong><small>运行基础设施</small><b>↗</b></button><button role="tab" id="tab-environment" aria-selected="false" aria-controls="layer-panel" data-layer="environment"><span>04</span><strong>Environment</strong><small>环境与操作</small><b>↗</b></button></div><div class="layer-detail" id="layer-panel" role="tabpanel" aria-labelledby="tab-workspace"><p class="eyebrow" id="layer-label">WORKSPACE / 人机交互</p><h3 id="layer-title">人如何与 Agent 协作？</h3><p id="layer-description">提交任务、观察进度、提供反馈，让人的意图贯穿整个工作过程。</p><div class="tags" id="layer-tags"></div><a class="text-link" href="../docs/agent-anatomy/" target="_top">阅读完整图谱 ↗</a></div></div></div></section>
+<section id="compaction" class="study wrap"><div class="study-copy"><p class="eyebrow">FIRST STUDY / CONTEXT COMPACTION</p><h2>当上下文<br>装不下了。</h2><p>长任务持续产生消息、工具结果和决策。压缩为下一步腾出空间，也让哪些信息能继续被看见成为一个设计问题。</p><a class="button dark" href="../docs/context-compaction/" target="_top">阅读专题 <span>↗</span></a></div><div class="demo"><div class="demo-head"><span>CONTEXT WINDOW</span><span id="demo-status">压缩前</span></div><div class="messages" id="messages"><div class="message instruction">用户约束 <span>不要修改公共 API</span></div><div class="message history">早期对话与工具结果 <span>文件、命令与决策</span></div><div class="message recent">最近消息 <span>当前任务进度</span></div></div><p id="demo-note">当前模型输入包含完整示例历史。</p><button id="compact" type="button">压缩上下文</button><small>示意流程 · 非实际模型运行</small></div></section>
+<section id="browser" class="browser-section">
+  <div class="wrap">
+    <div class="browser-heading">
+      <div><p class="eyebrow">BROWSER USE / 运行架构</p><h2>Agent 如何<br>使用浏览器？</h2></div>
+      <div><p>选择一种运行方式，查看浏览器在哪里运行，以及它如何连接到 Agent。</p><a class="text-link browser-link" href="../docs/browser-use/" target="_top">阅读浏览器专题 ↗</a></div>
+    </div>
+    <div class="browser-explorer">
+      <div class="browser-modes" role="tablist" aria-label="浏览器运行方式">
+        <button type="button" role="tab" id="browser-tab-managed" aria-controls="browser-panel" aria-selected="true" data-browser-mode="managed"><strong>Managed</strong><span>独立管理</span></button>
+        <button type="button" role="tab" id="browser-tab-attached" aria-controls="browser-panel" aria-selected="false" tabindex="-1" data-browser-mode="attached"><strong>Attached</strong><span>连接已有浏览器</span></button>
+        <button type="button" role="tab" id="browser-tab-embedded" aria-controls="browser-panel" aria-selected="false" tabindex="-1" data-browser-mode="embedded"><strong>Embedded</strong><span>嵌入桌面应用</span></button>
+        <button type="button" role="tab" id="browser-tab-remote" aria-controls="browser-panel" aria-selected="false" tabindex="-1" data-browser-mode="remote"><strong>Remote</strong><span>远程运行</span></button>
+      </div>
+      <div id="browser-panel" class="browser-panel" role="tabpanel" aria-labelledby="browser-tab-managed">
+        <div class="browser-diagram" aria-label="浏览器连接架构示意">
+          <div class="diagram-bar"><span>CONNECTION ARCHITECTURE</span><span id="browser-location">本地环境</span></div>
+          <div class="diagram-flow">
+            <div class="diagram-node agent-node"><span>控制方</span><strong>Agent<br>Harness</strong><small>观察 · 决策 · 行动</small></div>
+            <div class="diagram-connection"><span id="browser-connection">启动并控制</span><i aria-hidden="true"></i><small id="browser-protocol">例如 CDP</small></div>
+            <div class="diagram-node target-node"><span id="browser-target-label">独立进程</span><strong id="browser-target">Agent<br>浏览器</strong><small id="browser-storage">可使用独立 Profile</small></div>
+          </div>
+          <div class="diagram-return"><span>网页</span><span>DOM / 无障碍树 / 截图</span><span>观察结果返回 Agent</span></div>
+        </div>
+        <div class="browser-info" aria-live="polite"><p class="eyebrow" id="browser-mode-label">MANAGED / 独立管理</p><h3 id="browser-title">由 Harness 启动与管理</h3><p id="browser-description">Agent 启动自己的浏览器，并负责进程的启动、连接和关闭。</p><div class="browser-facts"><div><span>会话状态</span><p id="browser-session">可配置专用数据目录，登录状态取决于持久化设置。</p></div><div><span>设计关注</span><p id="browser-consideration">进程生命周期、崩溃恢复和数据清理。</p></div></div></div>
+      </div>
+    </div>
+    <p class="browser-footnote">四种方式可以组合，图示表达一种典型连接关系。</p>
+  </div>
+</section>
+</main><footer class="footer wrap"><span><b class="mark">✳</b> AGENT ANATOMY</span><span>一个持续生长的 Agent 工程知识图谱。</span><a href="https://github.com/evoerax/awesome-harness-engineering">GitHub ↗</a></footer>
+</body></html>

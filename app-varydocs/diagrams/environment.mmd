@@ -1,0 +1,14 @@
+flowchart TB
+    accTitle: Environment 中的操作目标与反馈
+    accDescr: 执行器可在浏览器、终端或 API 上行动，并把各自的结果交回 Harness。
+    runner("执行器") --> browser("浏览器")
+    runner --> terminal("终端")
+    runner --> api("API")
+    browser -->|页面状态| feedback("返回观察结果")
+    terminal -->|退出码和输出| feedback
+    api -->|响应和状态码| feedback
+
+    classDef environment fill:#e7effd,stroke:#7292c5,color:#1e3a61
+    classDef endpoint fill:#e2f2e8,stroke:#79a78d,color:#225440
+    class browser,terminal,api environment
+    class runner,feedback endpoint

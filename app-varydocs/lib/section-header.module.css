@@ -1,0 +1,99 @@
+.primary:global(.dt-header-default) > .row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: clamp(.65rem, 2vi, 1.4rem);
+}
+
+.primary :global(.dt-brand) {
+  white-space: nowrap;
+}
+
+.search {
+  inline-size: clamp(9rem, 18vi, 17rem);
+}
+
+.sections {
+  display: flex;
+  justify-content: safe center;
+  gap: clamp(.8rem, 2vi, 1.65rem);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sections > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.25rem;
+  padding-inline: .15rem;
+  border-block-end: 2px solid transparent;
+  color: var(--dt-muted);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sections > a:hover,
+.sections > a[aria-current] {
+  color: var(--dt-accent);
+}
+
+.sections > a[aria-current] {
+  border-block-end-color: currentColor;
+}
+
+.sections > a:focus-visible {
+  outline-offset: -3px;
+}
+
+@container docs-header (width <= 43rem) {
+  .search {
+    inline-size: auto;
+  }
+
+  .primary .search :global(.dt-search-button) {
+    justify-content: center;
+    inline-size: 2.25rem;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .primary .search :global(.dt-search-button) kbd {
+    display: none;
+  }
+}
+
+@container docs-header (width <= 30rem) {
+  .primary:global(.dt-header-default) > .row {
+    column-gap: .45rem;
+  }
+
+  .primary :global(.dt-brand) bdi {
+    display: none;
+  }
+
+  .sections {
+    gap: .6rem;
+  }
+
+  .sections > a {
+    font-size: .8125rem;
+  }
+}
+
+.explorer {
+  display: block;
+  inline-size: 100%;
+  block-size: clamp(28rem, 75svh, 56rem);
+  border: 1px solid var(--dt-border, #c8d0cb);
+}
+
+:global(.dt-prose img[src*="/images/anatomy/"][src$=".svg"]) {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  max-block-size: 35rem;
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: .75rem;
+}

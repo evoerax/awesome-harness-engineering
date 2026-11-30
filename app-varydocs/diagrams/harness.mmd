@@ -1,0 +1,14 @@
+flowchart TB
+    accTitle: Harness 的模型与工具循环
+    accDescr: Harness 组装上下文并调用模型。模型发出工具调用时，结果进入下一次模型请求。
+    context("组装上下文") --> model("请求模型")
+    model --> next{"模型输出"}
+    next -->|工具调用| tool("解析参数与执行工具")
+    tool --> result("收集工具结果")
+    result --> context
+    next -->|最终回复| response("返回任务结果")
+
+    classDef harness fill:#e2f2e8,stroke:#79a78d,color:#225440
+    classDef decision fill:#f1f5f9,stroke:#8497b0,color:#263343
+    class context,model,tool,result,response harness
+    class next decision

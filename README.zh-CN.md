@@ -477,13 +477,23 @@ graph TD
 
 ---
 
+## Agent Anatomy
+
+探索 [四层技术图谱](docs/anatomy/taxonomy.zh-CN.md) 与首篇 [Context Compaction 专题](docs/anatomy/context-compaction.zh-CN.md)。浏览器专题见 [Browser Use](docs/anatomy/browser-use.zh-CN.md)。中文专题和交互图谱位于 [Agent Anatomy 文档站](app-varydocs/)。
+
+在仓库根目录执行 `npm ci --prefix app-varydocs` 安装依赖，再执行 `npm run dev`，打开终端显示的地址下的 `/docs/`。执行 `npm run check` 可校验文档，执行 `npm run build` 可将站点导出到 `app-varydocs/out/`。
+
 ## 项目结构
 
 ```
 awesome-harness-engineering/
 ├── README.md
 ├── README.zh-CN.md
+├── package.json           # 文档站命令
+├── app-varydocs/           # 文档站和交互图谱
+├── prompts/                # 可复用提示词
 └── docs/
+    ├── anatomy/            # Agent Anatomy 专题
     ├── harnesses/
     │   ├── claude-code.md
     │   ├── cursor.md

@@ -1,0 +1,13 @@
+flowchart TB
+    accTitle: Workspace 中的任务交互
+    accDescr: 用户提交任务和资料，观察进度，并在需要时确认或接管。
+    submit("提交任务与资料") --> progress("查看任务进度")
+    progress --> needs{"需要用户介入？"}
+    needs -->|需要| handoff("确认、补充或接管")
+    handoff --> progress
+    needs -->|继续执行| review("审阅回复与产物")
+
+    classDef workspace fill:#e7effd,stroke:#7292c5,color:#1e3a61
+    classDef decision fill:#f1f5f9,stroke:#8497b0,color:#263343
+    class submit,progress,handoff,review workspace
+    class needs decision

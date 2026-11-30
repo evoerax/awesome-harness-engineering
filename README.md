@@ -477,13 +477,23 @@ graph TD
 
 ---
 
+## Agent Anatomy
+
+Explore the [four-layer technical map](docs/anatomy/taxonomy.zh-CN.md) and the first [Context Compaction study](docs/anatomy/context-compaction.zh-CN.md). These studies are currently in Chinese. See also the [Browser Use study](docs/anatomy/browser-use.zh-CN.md). Read the studies and explore the interactive diagrams in the [Agent Anatomy documentation app](app-varydocs/).
+
+Install the app dependencies with `npm ci --prefix app-varydocs` from the repository root, then run `npm run dev` and open the printed URL at `/docs/`. Run `npm run check` to validate the documentation and `npm run build` to export the site to `app-varydocs/out/`.
+
 ## Project Structure
 
 ```
 awesome-harness-engineering/
 ├── README.md
 ├── README.zh-CN.md
+├── package.json           # Site commands
+├── app-varydocs/           # Documentation site and interactive diagrams
+├── prompts/                # Reusable prompts
 └── docs/
+    ├── anatomy/            # Agent Anatomy studies
     ├── harnesses/
     │   ├── claude-code.md
     │   ├── cursor.md

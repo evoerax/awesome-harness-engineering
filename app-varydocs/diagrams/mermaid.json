@@ -1,0 +1,16 @@
+{
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    "fontSize": "18px",
+    "lineColor": "#64748b",
+    "edgeLabelBackground": "#f8fafc"
+  },
+  "flowchart": {
+    "htmlLabels": false,
+    "curve": "linear",
+    "nodeSpacing": 28,
+    "rankSpacing": 40,
+    "diagramPadding": 20
+  }
+}
