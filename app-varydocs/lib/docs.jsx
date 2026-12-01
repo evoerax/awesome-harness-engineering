@@ -9,6 +9,10 @@ import { theme } from '@/.varydocs/theme.mjs';
 import { headerActions } from './header-actions.jsx';
 import styles from './section-header.module.css';
 import { BrowserArchitecture } from './browser-architecture.jsx';
+import { ShellPermissionFlow } from './shell-permission-flow.jsx';
+import { AgentSteeringFlow } from './agent-steering-flow.jsx';
+import { AgentMemoryLab } from './agent-memory-lab.jsx';
+import { HarnessToolLab } from './harness-tool-lab.jsx';
 
 export { defaultLocale };
 export const basePath = process.env.VARYDOCS_BASE_PATH ?? '';
@@ -107,7 +111,7 @@ export async function Documentation({ locale, slug = [] }) {
     ) };
   }
   return <main>
-    <DocsView {...props} manifest={readerManifest} theme={readerTheme} components={{ Explorer, BrowserArchitecture }} Search={hasSections ? undefined : DocSearch} headerActions={<>
+    <DocsView {...props} manifest={readerManifest} theme={readerTheme} components={{ Explorer, BrowserArchitecture, ShellPermissionFlow, AgentSteeringFlow, AgentMemoryLab, HarnessToolLab }} Search={hasSections ? undefined : DocSearch} headerActions={<>
       <LanguageSwitch locale={locale} slug={slug} />
       {headerActions({ locale, page, basePath })}
     </>} />

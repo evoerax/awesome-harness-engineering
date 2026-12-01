@@ -1,6 +1,6 @@
 ---
 title: Harness 工具系统
-description: 从工具定义到执行、权限与轨迹，实测比较 Pi、Codex、DeepSeek Harness、Hermes 和 OpenClaw。
+description: 用同一个文件实测五种 Harness，理解工具 schema、执行后端、权限、并发、故障恢复与运行轨迹。
 ---
 
 # Harness 工具系统
@@ -11,6 +11,8 @@ description: 从工具定义到执行、权限与轨迹，实测比较 Pi、Code
 
 ## 从工具定义到下一次模型请求
 
+![工具调用流程。模型提出调用后先验证参数与权限，获准后执行，成功或错误都按调用 ID 回传。](/images/anatomy/tool-call-flow.svg)
+
 1. **注册与暴露。** 工具注册表把名称映射到参数 schema 和执行函数。Harness 决定本轮向模型声明哪些工具。有的直接声明，有的等模型先搜索工具再加载 schema，有的由 Code Mode 间接调用。
 2. **接收调用。** 模型返回工具名、调用 ID 和参数。一轮模型响应可以提出多个调用。流式参数可能分段到达，界面可以预览，执行前仍需要拿到完整参数并验证。
 3. **解析目标与授权。** 将相对路径解析到具体工作目录，确认执行位置和目标。工具策略决定当前 Agent 能用什么，权限和沙箱决定工具运行后可以访问什么，需要时等待用户审批。
@@ -18,6 +20,50 @@ description: 从工具定义到执行、权限与轨迹，实测比较 Pi、Code
 5. **回填结果。** Harness 用调用 ID 关联结果，将模型需要的部分放进后续上下文，并向界面发送事件。模型根据成功、错误或未完成状态继续决定下一步。
 
 例如，模型可以先发一个 `read`，再依据返回值发一个 `edit`。工具 schema 能验证 `oldText` 是字符串。目标是否唯一匹配、文件是否可写、改后内容是否有效，要到执行时才能知道。
+
+### 一次工具调用里有哪些数据
+
+工具定义通常包含名称、描述、输入 schema 和执行函数，有些工具还声明输出 schema 或支持流式进度。描述帮助模型选择工具，schema 约束字段，执行函数处理文件系统、进程或外部 API。用 Pi 风格的文件读取举例，下面是简化后的接口记录。
+
+```json
+{
+  "tool": {
+    "name": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "offset": {"type": "integer", "minimum": 1},
+        "limit": {"type": "integer", "minimum": 1}
+      },
+      "required": ["path"]
+    }
+  },
+  "call": {
+    "id": "call_01",
+    "name": "read",
+    "arguments": {"path": "jobs.toml", "offset": 4, "limit": 2}
+  },
+  "result": {
+    "callId": "call_01",
+    "isError": false,
+    "content": [{"type": "text", "text": "[batch]\nworkers = 2"}]
+  }
+}
+```
+
+以上是教学示意，真实字段和包络由模型适配器、执行器和产品协议决定。模型负责给出工具名和参数。当前会话、工作目录、可信身份、已授予权限和取消信号，则由宿主绑定到执行上下文。这样即使模型提交了一个形状正确的绝对路径，执行器仍能依据权限判断能否访问它。`apply_patch` 也可以使用自由格式语法。验证完整文本是否符合补丁语法，和确认补丁目标有权限写入，仍是两个步骤。 [Pi 参数校验与前置钩子](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/agent/src/agent-loop.ts#L718) · [Codex 补丁工具定义](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/core/src/tools/handlers/apply_patch_spec.rs#L18)
+
+### 模型怎样看到工具
+
+| 暴露方式 | 模型收到什么 | 对执行和排查的影响 |
+| --- | --- | --- |
+| 直接声明 | 本轮请求里带工具的名称和完整参数定义 | 模型可直接发起调用。工具目录很大时，定义也会占用模型输入预算。 |
+| 按需发现 | 先声明一个发现工具，匹配后再加载目标工具说明 | 原始轨迹里会多一次发现过程。排查时要看发现结果和随后真正调用的工具。 |
+| Code Mode | 声明脚本执行入口，脚本再调用一组已授权工具 | 单次模型调用可能产生多次读、搜或外部操作。要追踪脚本和内层调用之间的关联。 |
+| 客户端动态注册 | 客户端向 Harness 提供工具定义，Harness 把执行请求交给客户端 | 工具可能属于特定桌面端或某个会话。执行端断开时，需要区分调用尚未交付、已经交付与结果未知。 |
+
+库里有工具实现，只说明它能被注册。预设将其挂载、权限允许、模型能在当前轮发现它，才决定这次任务的实际能力。Pi 扩展可分别查询已注册工具和当前激活工具。Codex App Server 的动态工具则是客户端定义并应答执行请求的具体例子。 [Pi 扩展工具 API](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md) · [Codex App Server 动态工具](https://learn.chatgpt.com/docs/app-server)
 
 ### 工具、Skill、MCP 和客户端接口
 
@@ -30,6 +76,22 @@ description: 从工具定义到执行、权限与轨迹，实测比较 Pi、Code
 | **ACP、App Server** | 连接 Agent 与客户端，传递工具进度、审批、会话操作等。客户端文件 API 和模型工具拥有各自的调用入口。 |
 
 例如，Codex App Server 有客户端 RPC `fs/readFile`、`fs/writeFile`、`fs/readDirectory`。在这里核对的 Codex CLI 模型工具中，读取工作区普通文本文件通常通过 `exec_command`。同一个产品可以同时拥有这两条路径。 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) · [ACP 工具调用](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+
+### 工具在哪里运行
+
+![工具执行架构。Workspace 接收任务和审批，Harness 与模型交换工具定义、调用和结果，Runtime 在 Environment 中调度执行并产生日志。](/images/anatomy/tool-execution-architecture.svg)
+
+架构图把调用的组织与执行位置分开。模型收到的是工具定义和结果。Workspace 负责把任务与审批交给 Harness。Runtime 按选定的环境执行，并把状态交给会话记录。不同项目可以在同一个进程里承担其中多个职责。
+
+| 执行路径 | 一次调用的去向 | 工作目录和权限由谁决定 |
+| --- | --- | --- |
+| 本进程文件工具 | Harness 调文件系统 API，直接读写本机或挂载目录 | 文件工具解析路径，执行环境和操作系统落实访问限制。 |
+| Shell 或命令子进程 | Harness 启动 Shell 或程序，采集输出；远程执行器也可代发命令 | 命令的工作目录、沙箱、环境变量和进程身份由运行端设置。 |
+| MCP 服务 | 本地常通过子进程的标准输入输出，远程可用 Streamable HTTP | 宿主控制会话暴露与审批，服务端和所连接的系统决定执行权限。 |
+| 桌面或浏览器工具 | 通过客户端、浏览器驱动或本机桥接操作应用 | 操作发生在被选中的浏览器、应用或设备上，相应账号、会话和系统授权决定范围。 |
+| 服务端工具 | 模型服务或独立后端执行搜索等操作，Harness 接收结果 | 由服务端能力、项目设置和账号权限约束。 |
+
+同一个 `read` 名称可能解析宿主路径、容器内路径或 SSH 端路径。排查“读到的内容怎么和编辑器不一样”时，要先对照执行环境、工作目录和解析后的路径，再看是否读到了同一份文件。MCP 的传输负责编码与传递请求，工具调用最终在哪里读写仍取决于服务的部署。 [MCP 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) · [Hermes 执行环境后端](https://hermes-agent.nousresearch.com/docs/developer-guide/terminal-environment-plugin)
 
 ## 用同一个文件追踪五种实现
 
@@ -44,6 +106,10 @@ workers = 2
 ```
 
 读取范围给模型提供定位信息。替换工具实际使用旧文本或补丁上下文定位。只给 `workers = 2` 时，要求唯一匹配的工具会遇到歧义。下文把临时目录统一写作 `/demo`，只展示有关输出字段。
+
+切换 Harness 和操作，可以用同一份样例比较请求参数与结果节选。选择「修改 batch」后，在 Codex CLI 和 Pi 之间切换，能看到补丁文本与旧文本替换的区别。
+
+<HarnessToolLab />
 
 ### Pi Coding Agent
 
@@ -166,6 +232,14 @@ OpenClaw 的文件接口和 Pi 接近。实测本机运行时构造出的内置�
 
 读取和编辑的格式范围需要分别确认。能够显示截图，或从 PDF、Word、Excel、SQLite 提取文本，只说明读取端支持这种输入。这些文件的编辑应使用对应格式的解析器、库或服务，避免拿解码后的文本覆盖原始字节。 [Pi 文本编辑工具](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/coding-agent/src/core/tools/edit.ts#L83) · [Hermes 文件格式说明](https://hermes-agent.nousresearch.com/docs/reference/tools-reference)
 
+### 旧文本、版本和事务分别保护什么
+
+**旧文本匹配检查目标片段。** 在新一轮实测里，我先把 `[api]` 的 `workers` 改成 `3`，再把原来的 Pi `edit` 调用交给工具。`[batch]` 变成 `4`，另一段仍是 `3`。随后原样重放，Pi 报找不到旧文本，文件保持原样。同一个 Codex 补丁第一次成功，重放返回退出码 `1`，也没有再次修改文件。相同的目标状态已经存在时，重复发同一请求仍可能得到失败结果。
+
+**版本检查保护读取与写入之间的前提。** Hermes 的 `write_file` 需要当前任务持有完整、有效的文件基线，因此读两行后可以做局部 `patch`，整份覆盖会被拒绝。DSH 的可选观察策略检查文件是否先被工具观察以及版本是否仍一致。已有集成测试表明，只读一个窗口即可授权局部修改。文件在这次读取后有变化，则会在匹配前拒绝。生效范围以实际加载的策略为准。 [Hermes 覆盖检查](https://github.com/NousResearch/hermes-agent/blob/97a9ae8ee55d31bebce49f1fb6b5ef775323976a/tools/file_tools_write_guards.py#L555) · [DSH 观察策略集成测试](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/fs/tool-fs/tests/integration.spec.ts#L186)
+
+**调用和事务是不同粒度。** 一条补丁调用可以包含多个写入。DSH 的补丁有执行前检查，也有开始提交后的停止规则。源码测试覆盖了第一处写入成功、后续发生取消或版本冲突的情况，先前完成的写入会保留。因此，故障后应以具体路径的结果和磁盘状态判断修复范围。 [DSH 补丁提交测试](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/fs/tool-fs/tests/patch/commit.spec.ts#L43)
+
 ## 文件之外还有哪些工具
 
 | 能力 | 常见输入 → 输出 | 产品示例 |
@@ -186,6 +260,20 @@ OpenClaw 的文件接口和 Pi 接近。实测本机运行时构造出的内置�
 - **网络和 IPC。** 工具可以在本机执行，模型调用仍可能走网络。远程 MCP、云搜索、SSH 工具和本机浏览器也各有网络或 IPC 路径。命令沙箱的网络规则只覆盖相应执行路径，需要另外核对浏览器、连接器和外部服务的授权。 [Codex 安全说明](https://learn.chatgpt.com/docs/agent-approvals-security)
 - **并行、排队与取消。** 同一轮模型可能发出多个工具调用。相同文件上的写入需要考虑顺序，跨文件调用也可能失败一半。后台进程返回 ID 后可以继续活着，模型一轮结束或用户插话都不能证明它已经停止。出现超时、取消或连接断开时，把「是否已生效」与「是否收到成功结果」分开记录，才能判断是否可以重试。
 
+### 拒绝、超时和失败后如何继续
+
+同一次工具调用可以经历「收到参数 → 校验 → 等待审批 → 执行 → 收到结果」。等待审批时，UI 可以先显示拟执行的路径、命令或 diff。授权生效时，应能关联到实际执行的调用与范围。如果审批期间目标或参数已变，执行端要重新核对批准依据。用户插话和中断如何交付，见链接。 [Shell 执行与权限](shell-permissions.mdx) · [Agent 插话、排队与中断](agent-steering.mdx)
+
+| 观察到的状态 | 先核对什么 | 可以怎样继续 |
+| --- | --- | --- |
+| 参数缺失或不符合 schema | 调用是否进入执行器 | 补齐字段后重新提交。 |
+| 旧文本没找到，或出现多个匹配 | 原文件现在的内容，目标是否已处于期望状态 | 读取目标片段，缩小搜索范围或补上唯一上下文。 |
+| 权限拒绝或审批取消 | 拒绝来自工具策略、沙箱还是用户决策 | 按对应的权限路径处理，保留结果和授权范围。 |
+| 后台执行返回进程 ID | 进程状态和最新输出 | 通过进程工具查询。等待工具返回只说明这次查询结束。 |
+| 中断、断线或部分提交 | 执行是否开始、哪些路径已修改、外部服务是否已有回执 | 先核对已生效的部分，再重试剩余步骤。有幂等键的服务可借此避免重复提交。 |
+
+工具错误也可以是结构化结果的一部分。MCP 的工具结果可标记 `isError`，客户端仍可能正常收到一个成功交付的 JSON-RPC 响应。记录时把传输状态、工具状态和外部副作用分开，便于恢复长任务。 [MCP 工具错误](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling) · [Runtime 概览](runtime.md)
+
 ## 工具结果和轨迹该怎么看
 
 工具系统通常同时服务模型、SDK、界面与事后审计。不同消费方所需的内容不同。
@@ -201,14 +289,43 @@ OpenClaw 的文件接口和 Pi 接近。实测本机运行时构造出的内置�
 
 长任务还需要区分完整历史、模型上下文和外部产物。截断决定一次工具结果能带回多少数据，上下文压缩决定后续请求如何保留已发生的调用与结果。 [上下文压缩](context-compaction.md)
 
+### 从一条调用追到文件变化
+
+可以把编辑过程按调用 ID 排成时间线。下面是示意记录，字段名不对应某一个产品的原始格式。
+
+```text
+call_01  read   jobs.toml  lines=4..5
+call_01  result succeeded
+call_02  edit   jobs.toml  section=[batch]  2 -> 4
+call_02  approval accepted
+call_02  result succeeded  changed_line=5  diff_ref=artifact_03
+```
+
+排查时先找调用的开始记录，核对模型请求了什么。再看同一调用 ID 对应的权限决定和最终结果。如果结果只包含摘要，跟着 diff 或输出引用查看完整信息。最后对照磁盘、进程或外部服务。模型在下一轮看到的可能只有一句成功提示，而界面可以显示完整 diff；两者的对应关系来自调用 ID。
+
+DSH 的持久化定义分别记录调用参数和结果。Pi 的执行钩子可在执行前阻止调用，也可在执行后投影结果；之后生成和原工具调用关联的 `toolResult`。因此调试工具问题时，执行器事件和模型可见消息都值得检查。 [DSH 持久化定义](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/docs/persistence-catalog.zh.md#L1096) · [Pi 执行后钩子](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/agent/src/agent-loop.ts#L869)
+
 ## 验证范围
 
 | Harness | 本文所用证据 |
 | --- | --- |
-| Pi | Coding Agent `1.4.0` SDK 实测，源码快照 `d5b3de22d`。 |
-| Codex | 本机 CLI `0.143.0` 实测补丁执行入口，注册和参数来自源码 `72f999e`。Shell 读取和搜索示例说明接口用法。 |
+| Pi | Coding Agent `1.4.0` SDK 实测，源码快照 `d5b3de22d`。补测了无关片段变动后仍能匹配，以及重复调用得到的错误。 |
+| Codex | 本机 CLI `0.143.0` 实测补丁执行入口及补丁重放，注册和参数来自源码 `72f999e`。Shell 读取和搜索示例说明接口用法。 |
 | DSH | `0.2.2-rc.1` 源码 `fcc0ad4621`，直接调用工具执行器验证读、改、写、补丁。文件与搜索相关的四个测试文件共 275 项通过。 |
 | Hermes | `97a9ae8ee5` 源码，隔离环境中实测带行号读取、搜索两种目标、歧义、局部修改和整份覆盖拒绝。 |
 | OpenClaw | 本机 `2026.10.1 (0859b50)` 发布包实测，另核对源码快照 `f2a629ea05c` 的注册与参数。 |
 
 这些实验调用真实工具或补丁入口，检查了输出和文件字节。要比较模型选工具的稳定性，可以固定模型、工具可见集、提示词、权限和工作区，多次运行同一任务并统计读错文件、误改、工具重试、延迟和 token 用量。
+
+### 如何用这个例子做回归测试
+
+`jobs.toml` 的第一次成功修改只是最小用例。以下场景可以分别验证定位、授权和恢复。测试工具本身时直接提交固定参数，测试 Agent 时再让模型选择工具和生成参数，分别记录两组结果。
+
+| 场景 | 注入的条件 | 要确认的结果 |
+| --- | --- | --- |
+| 定位歧义 | 两段都含 `workers = 2`，只提交这段文本 | 唯一匹配模式拒绝，两个值都没有改动。 |
+| 无关改动 | 读取后先把 `[api]` 改成 `3`，Agent 再改 `[batch]` | 检查工具拒绝旧版本还是保留 `[api]` 并应用针对 `[batch]` 的修改。 |
+| 整份覆盖 | 只读取末尾两行，随后调用整文件写入 | 记录当前工具是否要求完整基线，以及拒绝时磁盘是否保持原样。 |
+| 权限拒绝 | 将目标设在只读环境中 | 检查执行是否被拒绝、用户看到的原因和会话记录是否一致。 |
+| 多文件部分成功 | 第一处成功后让第二处失败 | 核对每个路径的最终字节、错误指明的范围，以及是否可以只重试未完成部分。 |
+| 输出截断 | 把目标放到默认读取窗口以外 | 确认工具提供继续读取的位置，并记录模型是否按分页结果找到正确片段。 |

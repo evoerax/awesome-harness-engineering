@@ -1,0 +1,32 @@
+---
+config:
+  htmlLabels: false
+  flowchart:
+    rankSpacing: 24
+    nodeSpacing: 24
+    padding: 9
+---
+flowchart TB
+    accTitle: Tool execution architecture
+    accDescr: Workspace supplies tasks and approvals. The harness exchanges calls and results with the model. Runtime dispatches tools to the environment and records execution events.
+    workspace["Workspace<br/>Task and approval"]
+    model["Model<br/>Tool choice and arguments"]
+    harness["Harness<br/>Registry, validation, result handling"]
+    runtime["Runtime<br/>Dispatch and execution context"]
+    history["Session trace<br/>Calls, decisions, results"]
+    environment["Environment<br/>Files, shell, browser, MCP"]
+
+    workspace <-->|Task and decisions| harness
+    model <-->|Schemas, calls, results| harness
+    harness <-->|Invoke and report| runtime
+    runtime <-->|Effects and output| environment
+    runtime -->|Execution events| history
+
+    classDef control fill:#e2f2e8,stroke:#79a78d,color:#225440
+    classDef model fill:#e4eef8,stroke:#829db6,color:#28445e
+    classDef execution fill:#f7ebd8,stroke:#bc9d76,color:#635033
+    classDef record fill:#edf0f5,stroke:#8b98ac,color:#344253
+    class workspace,harness control
+    class model model
+    class runtime,environment execution
+    class history record

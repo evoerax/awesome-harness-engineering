@@ -1,0 +1,118 @@
+.lab {
+  margin: 1.25rem 0 1.5rem;
+  border: 1px solid var(--dt-line);
+  border-radius: var(--dt-radius);
+  color: var(--dt-ink);
+  background: var(--dt-panel);
+}
+
+.controls,
+.inspector {
+  padding: clamp(.875rem, 3%, 1.25rem);
+}
+
+.controls {
+  display: grid;
+  gap: .75rem;
+  border-block-end: 1px solid var(--dt-line);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-block-end: .375rem;
+  padding: 0;
+  color: var(--dt-muted);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-block-size: 2.5rem;
+  padding-inline: .625rem;
+  border: 1px solid var(--dt-line);
+  border-radius: .375rem;
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.choices label:has(:checked) {
+  border-color: var(--dt-accent);
+  background: var(--dt-bg);
+}
+
+.choices label:has(:focus-visible),
+.payloads pre:focus-visible {
+  outline: 2px solid var(--dt-accent);
+  outline-offset: 2px;
+}
+
+.choices input {
+  margin: 0;
+  accent-color: var(--dt-accent);
+}
+
+.lab .summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .625rem;
+  margin: 0 0 .75rem;
+  font-size: .875rem;
+}
+
+.summary span {
+  color: var(--dt-muted);
+}
+
+.payloads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.lab .label {
+  margin: 0 0 .375rem;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.lab .payloads pre {
+  box-sizing: border-box;
+  min-block-size: 5rem;
+  margin: 0;
+  padding: .75rem;
+  border: 1px solid var(--dt-line);
+  border-radius: .375rem;
+  color: var(--dt-ink);
+  background: var(--dt-bg);
+  font-size: .8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.payloads pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+@media (max-width: 36rem) {
+  .payloads {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

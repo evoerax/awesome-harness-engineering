@@ -1,0 +1,152 @@
+---
+title: Agent 记忆
+description: 从会话轨迹追到模型请求，理解 Agent 如何筛选、写入、召回和验证跨会话记忆，并比较八种 Harness 的实现。
+---
+
+你在旧会话里说「以后在 billing 仓库用 pnpm test 跑测试」。隔天打开一个新会话，只说「跑一下测试」。模型如果直接用了 `pnpm test`，可能是读到了 `package.json`，也可能是 Harness 带回了你的偏好。要知道是哪一种，得追踪这条信息是否被保存成记忆、是否被当前会话选中，以及最终出现在哪一次模型请求里。
+
+**长期记忆有两次筛选。** 写入时决定这条信息以后还有没有用，读取时决定它对当前用户、项目和任务是否适用。这两次筛选可以相隔数天，选择算法也可能完全不同。
+
+## 交互实验台
+
+把「新会话问什么」切到「billing · 查发布文档」，对比**启动摘要**和**首轮检索**。前者仍会带上测试约定，后者不会命中。再切到「web-app · 跑一下测试」，观察为什么主题相同，项目记忆仍会被过滤。选择**工具检索**后，可以按「调用记忆检索」，对照首轮和后续轮模型输入。
+
+<AgentMemoryLab />
+
+演示使用固定样例、仓库范围与主题标签。真实系统可以用文件索引、全文检索、向量排名或模型判断，也可能同时采用多条路径。右侧只展示与实验有关的输入片段。
+
+## 记忆在 Agent 架构里的位置
+
+![Architecture showing session events, independent history and memory write paths, scoped storage, startup snapshot, query retrieval, and model input.](/images/anatomy/agent-memory.svg)
+
+会话事件有两条去向。Runtime 把消息和工具记录保存为会话历史，供回放、审计和恢复。记忆链路可以从部分事件中提取候选，确认来源、作用范围和写入权限后，再存入跨会话可读的记忆库。Harness 在发模型请求前加载启动快照或载入检索结果。Workspace 可以展示记忆来源、待审批写入和删除操作。Environment 提供实际存储与文件访问。 [四层架构](agent-anatomy.md) · [Runtime 概览](runtime.md)
+
+| 信息层 | 生命周期 | 对新会话的影响 |
+| --- | --- | --- |
+| **会话轨迹** | 原始消息、工具调用与结果按会话保存，可能另有保留期限 | 恢复旧会话时重建上下文，或由新会话显式引用、搜索旧记录 |
+| **上下文压缩** | 旧消息缩成摘要，供同一会话后续模型请求使用 | 新会话通常不继承这份摘要。应用可以显式把它当成另一条输入 |
+| **项目指令** | 从仓库或用户配置读取，例如 `AGENTS.md`、`CLAUDE.md` | 按当前目录、仓库和产品规则加载，适用于范围内的新会话 |
+| **跨会话记忆** | 从交互或运行经验提取的偏好、决策和事实，有独立作用域及修订周期 | 随启动快照载入，或依据本次问题、工具查询按需找回 |
+| **执行检查点** | 持久化运行状态、收件箱、步骤结果或恢复位置 | 服务于既有运行的续跑。框架可以用另一套存储跨会话事实 |
+| **Skill** | 针对一类任务的可执行流程，包含步骤、工具和注意事项 | 通过发现及匹配机制按需加载，有些系统会把重复经验沉淀为 Skill |
+
+一个名叫 `MEMORY.md` 的文件可以是长期记忆正文，也可以只是主题索引。SQLite 也有多种角色，可以存会话原文、记忆条目、检查点或派生索引。判断系统行为时，要看**哪段代码在什么时候读了哪份数据**。 [上下文压缩](context-compaction.md) · [pi-durable 恢复](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/durable/README.md#L127)
+
+## 写入链路
+
+### 先确定一条记录该保存什么
+
+| 旧会话中的信息 | 候选类型 | 如何保留 |
+| --- | --- | --- |
+| 「以后每次汇报测试都先说结论。」 | 用户偏好 | 保存明确的适用条件，例如「汇报测试结果时」 |
+| 「这个仓库以后用 pnpm test。」 | 项目约定 | 绑定仓库身份。可同时保存验证命令、配置文件位置及来源 |
+| 「这次先跳过集成测试。」 | 当前任务约束 | 留在会话轨迹。后续复盘可以引用这次决策 |
+| 「这个目录可能使用 yarn。」 | 助手推测 | 保留推测与验证状态。仅在有证据后更新为事实 |
+| 工具返回的长日志和一次失败 | 运行证据 | 原文留在轨迹。能改变后续行动的已验证命令、错误模式和修复才值得提炼 |
+
+同一条信息的**适用范围**与**可信依据**应跟文本一起保存。用户要求「只改工作树 A」，应与这次任务绑定。确认命令已经成功运行，与模型提出一个可能可行的命令，也应保存为不同状态。对一条授权记录，来源只说明过去是谁批准了什么，当前工具仍按自己的权限机制执行。 [Codex v2 提取提示](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/memories/write/templates/memories/stage_one_system_v2.md#L10-L49) · [工具执行与审批](harness-tools.mdx)
+
+### 谁做筛选
+
+**会话中的模型即时写入。** Claude Code 的 Auto Memory 在工作过程中读取和写入主题文件。官方公开的四类笔记是用户信息、反馈、项目背景和外部参考。项目源码、Git 或已加载的项目规则里就能得到的信息通常跳过。Hermes 也允许当前模型调用 `memory`。区别在于 Hermes 的工具接收明确的目标和追加、修订、删除操作，工具层可以限制容量和审批。 [Claude Code Auto Memory](https://code.claude.com/docs/en/memory#auto-memory) · [Hermes 记忆工具](https://hermes-agent.nousresearch.com/docs/user-guide/features/memory)
+
+**后台先筛会话，再让模型提取。** Codex 开启本地记忆后，后台任务从本机状态中领取符合来源、闲置时间和扫描预算条件的会话。第一阶段让模型从逐个会话提炼任务、纠正、命令、来源和不确定性。空结果是合法的。第二阶段合并跨会话摘要，保留证据支持的偏好，把单次请求放回对应任务，并让更新的纠正覆盖旧说法。Oh My Pi 的 `local` 后端也采用逐会话提取与后续合并。它的提取提示更直接地要求保留技术约束、工作流、决策和解决过的故障。 [Codex 阶段一](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/memories/write/src/phase1.rs#L52) · [Codex v2 合并提示](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/memories/write/templates/memories/consolidation_v2.md#L13-L48) · [Oh My Pi 提取提示](https://github.com/can1357/oh-my-pi/blob/0b5c27ab24719c86a5986b95ee55f4e75bc1aaa0/packages/coding-agent/src/prompts/memories/stage_one_system.md#L1-L19)
+
+**先记录使用信号，再晋升。** OpenClaw 的 Memory Core 可以在上下文压缩前提醒 Agent 写每日笔记。Dreaming 的候选评分结合平均检索相关性、信号频率、查询或日期覆盖、时间衰减、跨日累积及概念标签。源码分别检查信号数、覆盖度和最终得分。过门槛的候选交给模型选择新增、合并或替换，宿主用提供的候选文本构建最终条目。这给了「多次被找到」一个可观测的意义。某条记录过去很有用，仍需要在读取时重新判断它是否适用。 [OpenClaw 压缩前写入](https://docs.openclaw.ai/concepts/memory#automatic-memory-flush) · [候选评分源码](https://github.com/openclaw/openclaw/blob/f2a629ea05ce3f46c3d89a6d45866c50ad2c04cf/extensions/memory-core/src/short-term-promotion.ts#L144-L190) · [合并约束](https://github.com/openclaw/openclaw/blob/f2a629ea05ce3f46c3d89a6d45866c50ad2c04cf/extensions/memory-core/src/dreaming-consolidation.ts#L20-L31)
+
+### 写入落盘还有哪些关口
+
+1. **来源与授权。** 区分用户直接陈述、Agent 推断、工具结果和外部文档。为条目记录出处，并在写入前识别秘密值以及需要人确认的变化。Hermes 可把通过专用记忆工具的写入放进待审批列表。
+2. **作用域。** 用户级、项目级、工作树级和单任务信息有不同读者。产品会选择不同的仓库标识。例如 Claude Code 的同仓库 worktree 默认共享 Auto Memory。团队共享与个人偏好可以各自有明确边界。
+3. **更新语义。** 新证据推翻旧记忆时保留修订关系。收到忘记请求时需要处理原始记忆条目、检索索引和启动摘要；审计轨迹有自己的保留策略。
+4. **可见时机。** 写入成功以后，当前会话可能仍用旧快照。Hermes 就会立即保存磁盘变化，但保留本轮会话启动时的系统提示块，减少前缀变化。下一次新会话才读到新快照。 [Claude Code 的项目范围](https://code.claude.com/docs/en/memory#storage-location) · [Hermes 持久记忆](https://hermes-agent.nousresearch.com/docs/user-guide/features/memory)
+
+## 读取链路
+
+### 启动快照按身份和项目选取
+
+Harness 在组装上下文时，根据用户、profile、当前仓库等标识取一份短摘要或索引。这个阶段可以发生在首条模型请求之前。快照只要能定位同一项目，就可能随「查发布文档」的请求一起带上测试约定。
+
+- **Codex** 读取受长度预算约束的 `memory_summary.md`，由上下文贡献者放入 developer 上下文。v2 合并结果可以按项目和日期组织，包含旧会话摘要的路径。模型需要更多证据时可以沿指针读取。 [Codex 读取源码](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/ext/memories/src/prompts.rs#L35-L63) · [上下文贡献者](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/ext/memories/src/extension.rs#L56-L99)
+- **Claude Code** 读项目 `MEMORY.md` 索引的前 200 行或 25 KB，先达到哪个上限就用哪个。索引导向主题文件，由模型按需打开。 [Claude Code 的索引规则](https://code.claude.com/docs/en/memory#how-it-works)
+- **Hermes** 载入 `USER.md` 和 `MEMORY.md` 的固定会话快照。默认容量小，可以在新会话直接放进系统提示。 [Hermes 启动快照](https://hermes-agent.nousresearch.com/docs/user-guide/features/memory)
+- **OpenClaw** 读取工作区的短记忆。源码还支持根据当前仓库标识请求已整理的项目候选，并给每条候选附文件和行号。这个按仓库选取的过程与根据本轮文字搜索是两条路径。 [OpenClaw 记忆概览](https://docs.openclaw.ai/concepts/memory) · [项目记忆加载](https://github.com/openclaw/openclaw/blob/f2a629ea05ce3f46c3d89a6d45866c50ad2c04cf/src/agents/project-memory-bootstrap.ts#L98-L156)
+
+### 首轮自动检索用问题挑片段
+
+应用先收到用户输入。它解析当前作用域，用首条 prompt 和可用的近几轮消息构造查询，检索后按权限、相关性和预算挑选片段，再开始生成。这样「查发布文档」可以命中发布约定，`pnpm test` 可以留在记忆库里等真正的测试请求。
+
+Oh My Pi 的 Mnemopi 和 Hindsight 提供这条路径。它们在 `beforeAgentStartPrompt` 检查自动召回是否开启、该会话是否已经做过首轮召回，然后生成带长度上限的查询。实际送达的召回块可以写入会话。恢复同一会话时，复用当时的召回能保留上下文和提示缓存的稳定性。它也意味着「恢复旧会话」和「新开会话」可能读到不同版本的记忆。OpenClaw 的可配置 Active Memory 也可在符合条件的请求上预先召回。 [Mnemopi 首轮代码](https://github.com/can1357/oh-my-pi/blob/0b5c27ab24719c86a5986b95ee55f4e75bc1aaa0/packages/coding-agent/src/mnemopi/state.ts#L623-L662) · [Hindsight 首轮代码](https://github.com/can1357/oh-my-pi/blob/0b5c27ab24719c86a5986b95ee55f4e75bc1aaa0/packages/coding-agent/src/hindsight/state.ts#L435-L475) · [OpenClaw Active Memory](https://docs.openclaw.ai/concepts/active-memory/how-it-works)
+
+### 模型主动查，结果回到下一次请求
+
+当摘要只给出线索，或模型遇到缺失的旧信息，它可以发工具调用。Hermes 的 `session_search` 用 SQLite FTS5 查询历史消息，默认按 BM25 相关性排序，也支持时间顺序。OpenClaw 的 `memory_search` 可以组合关键词和向量结果，再由 `memory_get` 读取目标文件或行。Codex 的本地专用搜索实现做查询词匹配，v2 读提示也指导 Agent 按摘要指针查具体会话。正文往往经过片段截断，来源则应保留到可定位的文件、行号或会话 ID。 [Hermes 查询实现](https://github.com/NousResearch/hermes-agent/blob/97a9ae8ee55d31bebce49f1fb6b5ef775323976a/hermes_state_search.py#L1063) · [OpenClaw 记忆工具](https://docs.openclaw.ai/concepts/memory#memory-tools) · [Codex 搜索实现](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/ext/memories/src/local/search.rs#L284)
+
+这条链路有两个可以观察的模型请求。第一次让模型决定要不要查。工具把结果放回上下文之后，第二次才可能根据结果行动。如果第一轮已经选了错误命令，应该查的是**为什么模型没有先检索**，或为什么启动时没有注入必须常驻的约定。
+
+## 八种 Harness 的实现对照
+
+默认值取自官方文档或下表链接的源码快照。后端和插件配置可以改变读写行为。Claude Code 一栏以公开产品文档为依据。
+
+| Harness | 默认路径及选择机制 | 新会话回忆及主要落点 |
+| --- | --- | --- |
+| **Codex** | 本地自动记忆默认关闭，可分别控制生成与使用。启用后由后台流水线筛选闲置会话、提取、合并。v2 提示也允许把用户明确提出的记住、忘记、纠正写为待合并笔记 | 加载版本对应目录中的 `memory_summary.md`。按索引读取具体摘要；有对应记录时可附出处。CLI 新目录通常选择 `$CODEX_HOME/memories_v2/`，已有 v1 目录或显式配置时会不同。 [配置与存储](https://learn.chatgpt.com/docs/customization/memories) · [v2 读取提示](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/ext/memories/templates/memories/read_path_v2.md#L1-L38) |
+| **Claude Code** | 本地 Auto Memory 默认开启，会话中的 Claude 自行筛选并写笔记 | `~/.claude/projects/<project>/memory/MEMORY.md` 是入口索引，详细主题按需读。项目设置和运行环境可能改变默认路径或启用状态。 [官方文档](https://code.claude.com/docs/en/memory#auto-memory) |
+| **Hermes** | 前台调用 `memory`，后台 review 也能提议写入。按用户偏好、环境事实、可复用流程分流 | `~/.hermes/memories/USER.md` 和 `MEMORY.md` 启动快照。`state.db` 中的旧会话可另行检索，profile 决定可见的记忆。 [记忆与历史搜索](https://hermes-agent.nousresearch.com/docs/user-guide/features/memory) · [后台筛选提示](https://github.com/NousResearch/hermes-agent/blob/97a9ae8ee55d31bebce49f1fb6b5ef775323976a/agent/background_review.py#L357-L404) |
+| **OpenClaw** | 笔记写入、压缩前保存和 Dreaming 分别承担即时记录、保留上下文、长期晋升 | 工作区 `MEMORY.md`、`USER.md`、`memory/YYYY-MM-DD.md` 与派生索引。既能加载启动快照，也能查片段。 [Memory Core](https://docs.openclaw.ai/concepts/memory) · [Dreaming](https://docs.openclaw.ai/concepts/dreaming) |
+| **Oh My Pi** | 默认 `off`。`local` 后台提炼技术经验，`sharpshooter` 聚焦项目决策。`mnemopi`、`hindsight` 各自定义保留与检索 | `local` 读取项目摘要和 lessons，支持 `memory://`。检索型后端可以按首条 prompt 自动找回。 [后端源码说明](https://github.com/can1357/oh-my-pi/blob/0b5c27ab24719c86a5986b95ee55f4e75bc1aaa0/docs/memory.md#L1-L30) |
+| **DeepSeek Harness** | 默认加载规则并把快照、更新作为带来源的 `user/message` 写入轨迹。规则选择按目录链和字节预算，预算不足时先舍弃较泛的文件。发行配置不预装长期记忆 MCP | 可恢复旧会话或显式引用另一会话。引用根据指定 ID 投影内容并按预算保留。要自动抽取、跨会话检索可接插件。 [规则实现](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/context/agent-instructions/README.md#L74-L109) · [引用投影](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/context/session-reference/src/projection.ts#L67) · [MCP 示例](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/docs/user/guide/mcp-memory.md#L15-L31) |
+| **Pi Coding Agent** | 从全局和项目目录加载指令。JSONL 保存会话、分支及压缩记录。核心的会话压缩在已有历史里选保留边界 | 恢复会话可读其历史，新会话默认走规则加载。跨会话记忆由宿主或扩展提供。 [目录规则代码](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/coding-agent/src/core/resource-loader.ts#L259) · [压缩文档](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/coding-agent/docs/compaction.md) |
+| **OpenCode** | 在会话运行中按来源和内容哈希识别规则更新，也支持会话压缩 | 新会话加载当前规则。提交会话回退会清除已缓存的规则状态，并在下一次请求重新加载规则。 [规则差异源码](https://github.com/anomalyco/opencode/blob/d21b0790a6c146815f28fea604e41e922f009590/packages/core/src/instructions/index.ts#L142-L190) · [规则更新与回退](https://opencode.ai/docs/instructions/#updates) |
+
+## Memory Store 的工程接口
+
+实现一条可追溯的记忆链路时，可以让写入侧输出结构化候选，让读取侧输出本次交付的证据。下面是一条示意记录，字段是本文的设计示例。
+
+```json
+{
+  "id": "mem_42",
+  "kind": "project_convention",
+  "scope": { "type": "project", "id": "billing" },
+  "text": "在 billing 仓库用 pnpm test 跑测试。",
+  "source": { "sessionId": "session-a", "messageId": "msg-12", "author": "user" },
+  "createdAt": "2026-12-01T08:00:00Z",
+  "revision": 1,
+  "status": "active"
+}
+```
+
+| 接口 | 最少应该能回答的问题 |
+| --- | --- |
+| **提取候选** | 从哪些输入提取？能否返回空结果？能否保留「只是提议」「尚未验证」？ |
+| **保存与修订** | 谁允许写入？作用范围是什么？它是否替换旧记录？重试是否会重复写入？ |
+| **启动装配** | 当前用户和仓库对应哪些常驻内容？使用了哪个版本的快照？ |
+| **相关性检索** | 候选集经过哪些作用域过滤？用什么查询和排名？预算截掉了哪些条目？ |
+| **交付记录** | 哪些条目实际进入了哪个模型请求？来源是否仍然可查？ |
+| **撤回与清理** | 记录停用后，何时从启动摘要、索引和缓存中移除？旧会话轨迹怎样按自己的策略保留？ |
+
+索引可以由记忆正文重建。把原文、索引和注入日志用稳定 ID 关联，排查时就能区分五种情况：**没选中写入、写入仍待审批、超出范围、检索未命中、命中但没交付**。如果交付成功而模型采用了另一条信息，可以进一步检查当前用户指令、项目文件和同轮其他工具结果。
+
+### 与 pi-durable、LangGraph 的分工
+
+pi-durable 的核心问题是如何保存执行状态并恢复中断的运行。LangGraph 对应有保存 thread 状态的 checkpointer，以及跨 thread、按 namespace 读写的 store。Deep Agents 可以配置按文件提供的记忆并选择后端，也支持配置后台整理。宿主可以用同一数据库承载这些数据，仍需分别定义 thread、项目和用户的作用域以及读取时机。 [pi-durable](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/durable/README.md#L90-L129) · [LangGraph Memory](https://docs.langchain.com/oss/python/concepts/memory) · [Deep Agents Memory](https://docs.langchain.com/oss/python/deepagents/memory)
+
+## 怎么验证记忆真的生效
+
+只测最终回答容易混淆来源。可以在隔离项目里，用一个**容易识别、无真实权限和副作用**的约定做实验。固定同一个模型与产品配置，在同仓库和跨仓库的条件下各跑一次。
+
+1. **取旧轨迹。** 在会话 A 说一条范围明确的约定，再补一条只限本次的指令。记录会话 ID、消息 ID、时间和原话。
+2. **确认提交。** 查看记忆文件、工具结果或后台运行记录，确认候选是否已经写入，是否仍待审批。对后台提取型系统，记录观察窗口是否达到配置的闲置条件。
+3. **开真正的新会话。** 在同一仓库问一个相关问题和一个无关问题，再切去另一仓库问相关问题。分别观察常驻快照、首轮召回和工具触发。另做一次恢复旧会话，作为对照。
+4. **检查模型输入。** 用产品支持的调试记录或受控测试接入，在首轮上下文或后续工具结果里找记忆源 ID。若只能看到应用日志，记下能确认到的最后一个节点。工具返回「检索命中」只能证明结果已经产生，后续模型请求可能没有发出。
+5. **测试过时与撤回。** 把约定更新一次，观察新会话是否还会同时收到旧版本。撤回后，用同样的查询重跑，核对快照和检索入口。测试过程中可以同步记录检索耗时和注入 token 数。
+
+| 观察结果 | 可以确认什么 |
+| --- | --- |
+| 原话出现在旧会话日志 | 用户说过这句话 |
+| 记忆库出现一条有效记录 | 系统接受了该条写入 |
+| 召回日志出现记忆 ID | 当前查询选中了该条记录 |
+| 首轮或后续模型请求带有该条内容 | 模型在对应请求有机会使用它 |
+| 改变记忆条件后，行动随之改变 | 在控制其他输入的情况下，可以进一步判断它是否影响了行为 |
+
+回到开头那个例子，要证明 Agent 是因为记住约定才用 `pnpm test`，最有说服力的是把**用户原话、已提交的项目记忆、具体模型请求、最终工具调用**串到同一条证据链上。

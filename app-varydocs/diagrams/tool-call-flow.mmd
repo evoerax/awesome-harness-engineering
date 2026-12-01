@@ -1,0 +1,30 @@
+---
+config:
+  htmlLabels: false
+  flowchart:
+    rankSpacing: 23
+    nodeSpacing: 25
+    padding: 7
+---
+flowchart TB
+    accTitle: Tool call lifecycle
+    accDescr: After validation, an allowed or approved call reaches the executor. A rejected or invalid call returns an error. Both execution results and errors are matched by call ID before the model can continue.
+    request["Model proposes a call"] --> policy{"Validate and check policy"}
+    policy -->|Invalid or denied| error["Return error"]
+    policy -->|Allow| execute["Run tool"]
+    policy -->|Ask| approval["Request approval"]
+    approval -->|Approved| execute
+    approval -->|Rejected| error
+    execute --> collect["Collect result or job ID"]
+    collect --> attach["Attach result by call ID"]
+    error --> attach
+    attach --> next["Continue model loop"]
+
+    classDef control fill:#e2f2e8,stroke:#79a78d,color:#225440
+    classDef model fill:#e4eef8,stroke:#829db6,color:#28445e
+    classDef execution fill:#f7ebd8,stroke:#bc9d76,color:#635033
+    classDef error fill:#f8e9e6,stroke:#bd8c84,color:#773e36
+    class request,next model
+    class policy,attach control
+    class approval,execute,collect execution
+    class error error
