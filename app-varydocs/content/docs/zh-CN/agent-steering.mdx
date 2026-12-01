@@ -1,0 +1,34 @@
+---
+title: Agent 插话、排队与中断
+description: 用一次测试任务理解 Agent 在何时读到新消息，并比较 Codex、Pi、DeepSeek Harness、Hermes 和 OpenClaw 的实现。
+---
+
+Agent 正在跑测试，你补一句「接下来先别改配置」。这句话是交给当前任务，还是等当前任务结束才处理？**排队和插话都可以先把消息收下来。区别在于 Harness 何时把它交给模型。**
+
+## 同一句话的三种走法
+
+<AgentSteeringFlow />
+
+**排队**（queue / follow-up）把消息留到当前执行结束，再由后续任务处理。**插话**（steer）把消息交给当前执行的下一次模型决策。**中断**（interrupt）请求停止当前执行，之后可以带着补充指令重新开始。有些产品把停止和重新发送合成一次操作。
+
+「下一次模型决策」通常要等当前生成或工具执行到可接收输入的边界。已经发出的模型请求不会因为 UI 显示「正在插话」就被改写。能不能提前结束当前生成、停止正在运行的命令、跳过尚未启动的工具，都取决于运行时和工具的能力。已经写入文件或提交到外部服务的操作仍会生效。
+
+## 各 Harness 怎样交付消息
+
+| Harness | 忙时怎么操作 | 何时生效 |
+| --- | --- | --- |
+| **Codex CLI** | `Enter` 插话，`Tab` 排队。所查源码支持 `Alt/Option + ↑` 把最后一条排队消息取回编辑器。 | 排队由 CLI 等空闲后发起下一轮。插话调用 App Server 的 `turn/steer`，带 `expectedTurnId` 锁定目标轮次。执行循环在允许取走输入时，将其记录到历史，再构建后续模型请求。 [CLI 操作](https://learn.chatgpt.com/docs/developer-commands#codex-cli) · [快捷键源码](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/tui/src/keymap.rs#L1686) · [App Server 协议](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn) · [执行循环](https://github.com/openai/codex/blob/72f999edc7848961b99c4b98bf1e62d12fa35798/codex-rs/core/src/session/turn.rs#L418) |
+| **Pi CLI / SDK** | `Enter` 插话，macOS 上 `Alt+Enter` 排队。SDK 提供 `steer()` 和 `followUp()`。 | Pi 在当前助手消息的工具调用执行完后读取插话，准备结束工作时再检查后续任务。SDK 可分别配置两条队列是逐条交付还是一起交付。 [Pi SDK](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sdk.md) · [执行循环](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/agent/src/agent-loop.ts#L297-L318) |
+| **DeepSeek Harness（DSH）** | 忙时 `Enter` 默认排队，`Cmd/Ctrl+Enter` 临时切换发送方式。输入框为空且运行中可以插话时，这个快捷键能将仍在排队的消息一起转成插话。 | 普通排队走 `next-turn`，插话走 `next-step`。点队列项的「插话」，会把它移入 `next-step`，由 Agent 在当前 step 的工具批次结束后读取。 [默认行为](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/client/ui-conversation/src/submission-settings.ts#L15-L19) · [输入框](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/client/ui-conversation/src/client/input/editor/view-binding.ts#L140-L157) · [队列操作](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/api/session-controller/src/commands.ts#L483-L513) |
+| **Hermes Agent** | `/queue` 排下一轮，`/steer` 插当前轮。官方文档中的普通 CLI 默认采用 `interrupt`，独立 TUI 默认排队。 | `/steer` 在工具结果边界交付。普通 CLI 的默认重定向可以重启模型生成，并把部分正在执行的前台终端命令转到后台。由 Gateway 接管的排队消息可跨重启恢复。 [Hermes CLI](https://hermes-agent.nousresearch.com/docs/user-guide/cli#busy-input-mode) · [Hermes TUI](https://hermes-agent.nousresearch.com/docs/user-guide/tui) |
+| **OpenClaw** | 官方文档以 `steer` 为默认模式，也支持 `followup`、`collect` 和 `interrupt`。 | 默认尝试送进当前执行，运行时拒收时退回排队。内置运行时顺序执行工具时，可以在已启动的工具返回后跳过同批尚未启动的调用。`collect` 可以把兼容消息合并进一个后续轮次。 [OpenClaw Steering Queue](https://docs.openclaw.ai/concepts/queue-steering) |
+
+前两个例子说明了快捷键是 Workspace 的选择。Codex 的 `Tab` 和 Pi 的 `Alt+Enter` 都表达「稍后处理」。DSH 还允许修改队列中已有消息的去向，因此发送按钮、排队列表和交付状态都需要跟随当前执行变化。相关界面分工见 [Workspace 概览](workspace.md)。
+
+## 怎样从轨迹确认插话已经生效
+
+以 DSH 为例，队列增删和转插话会写成 `agent/inbox/spliced`。Agent 取走这条输入并准备执行时，才在会话中写入 `user/message`。排查时可以用消息 ID 从队列事件找到出队后的用户消息，再看它所在的 step 与前后的工具调用。出现 `user/message` 表示输入进入当前执行的会话记录，模型请求是否成功还要看后续事件。 [收件箱事件](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/core/agent-loop/src/inbox.ts#L209-L228) · [用户消息记录](https://github.com/deepseek-ai/deepseek-harness/blob/fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159/packages/core/agent-loop/src/agent.ts#L461-L478)
+
+排队还能否跨进程恢复，取决于消息等待时由谁保管。pi-durable 把等待中的输入存在会话的 `pi.inbox` 文档里。忙时默认排到下一次执行，传入 `whenBusy: "steer"` 则等当前工具轮结束后进入同一次执行。会话转录和未交付输入都各自有持久状态。 [pi-durable 的忙时输入](https://github.com/earendil-works/pi/blob/d5b3de22d0e24a3e9c38a9410d3329b099717283/packages/durable/README.md#L497-L515) · [Runtime 概览](runtime.md)
+
+审批还有自己的目标。插一句「可以」，只会按所选择的发送方式交付。批准或拒绝则由 Workspace 针对具体审批请求返回结果。执行中的任务如果同时在等审批，界面需要让用户看清自己在回复哪一个请求。 [Codex App Server 审批协议](https://learn.chatgpt.com/docs/app-server#approvals)

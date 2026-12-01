@@ -20,7 +20,8 @@
           {
             "label": "Workspace",
             "pages": [
-              "workspace"
+              "workspace",
+              "agent-steering"
             ]
           },
           {
@@ -28,6 +29,7 @@
             "pages": [
               "harness",
               "context-compaction",
+              "agent-memory",
               "harness-tools"
             ]
           },
@@ -42,7 +44,8 @@
             "pages": [
               "environment",
               "browser-use",
-              "browser-control"
+              "browser-control",
+              "shell-permissions"
             ]
           }
         ]

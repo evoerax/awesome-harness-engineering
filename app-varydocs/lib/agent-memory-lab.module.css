@@ -1,0 +1,193 @@
+.lab {
+  --memory-ink: light-dark(#096654, #8de1c9);
+  --memory-surface: light-dark(#e6f4ef, #203a35);
+  --memory-line: light-dark(#9bbfb3, #4f7f70);
+  container-type: inline-size;
+  margin-block: 1.25rem 2rem;
+  padding: clamp(.875rem, 3%, 1.375rem);
+  border: 1px solid var(--dt-line);
+  border-radius: var(--dt-radius);
+  background: var(--dt-panel);
+  color: var(--dt-ink);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.controls label {
+  display: grid;
+  gap: .325rem;
+  min-inline-size: 0;
+  font-size: .8125rem;
+  font-weight: 650;
+}
+
+.controls select,
+.ledger button {
+  min-block-size: 2.5rem;
+  padding-inline: .625rem;
+  border: 1px solid var(--dt-line);
+  border-radius: .375rem;
+  background: var(--dt-bg);
+  color: var(--dt-ink);
+  font: inherit;
+}
+
+.controls select {
+  inline-size: 100%;
+  font-weight: 500;
+}
+
+.strategies {
+  min-inline-size: 0;
+  margin: .875rem 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.strategies legend {
+  margin-block-end: .325rem;
+  padding: 0;
+  font-size: .8125rem;
+  font-weight: 650;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+
+.options label {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-block-size: 2.5rem;
+  padding-inline: .625rem;
+  border: 1px solid var(--dt-line);
+  border-radius: .375rem;
+  background: var(--dt-bg);
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.options label:has(:checked) {
+  border-color: var(--memory-line);
+  background: var(--memory-surface);
+  color: var(--memory-ink);
+  font-weight: 650;
+}
+
+.options input {
+  margin: 0;
+  accent-color: var(--memory-ink);
+}
+
+.lab :is(button, select, pre):focus-visible,
+.options label:has(:focus-visible) {
+  outline: 2px solid var(--dt-accent);
+  outline-offset: 2px;
+}
+
+.pipeline {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  border: 1px solid var(--dt-line);
+  border-radius: .5rem;
+  background: var(--dt-bg);
+}
+
+.lab .ledger {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .75rem .875rem .75rem 2.25rem;
+}
+
+.ledger li {
+  margin: 0;
+  padding: .375rem 0 .625rem .125rem;
+  font-size: .8125rem;
+}
+
+.ledger li::marker {
+  color: var(--memory-ink);
+  font-weight: 650;
+}
+
+.lab .ledger p {
+  margin: .2rem 0 0;
+  color: var(--dt-muted);
+  line-height: 1.6;
+}
+
+.ledger button {
+  margin-block-start: .4rem;
+  color: var(--memory-ink);
+  cursor: pointer;
+}
+
+.ledger button:disabled {
+  color: var(--dt-muted);
+  cursor: default;
+}
+
+.inspector {
+  min-inline-size: 0;
+  border-inline-start: 1px solid var(--dt-line);
+  border-radius: 0 .5rem .5rem 0;
+  background: var(--dt-code-bg);
+}
+
+.inspectorHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+  padding: .625rem .75rem;
+  border-block-end: 1px solid var(--dt-line);
+  font-size: .8125rem;
+}
+
+.inspectorHeader span {
+  color: var(--dt-muted);
+}
+
+.inspectorHeader .hit {
+  color: var(--memory-ink);
+  font-weight: 650;
+}
+
+.lab .inspector pre {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: .75rem;
+  border: 0;
+  background: transparent;
+  color: var(--dt-ink);
+  font: .8125rem/1.65 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 34rem) {
+  .pipeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspector {
+    border-block-start: 1px solid var(--dt-line);
+    border-inline-start: 0;
+    border-radius: 0 0 .5rem .5rem;
+  }
+}
+
+@container (max-width: 24rem) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

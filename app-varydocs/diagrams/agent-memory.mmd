@@ -1,0 +1,37 @@
+---
+config:
+  htmlLabels: false
+  flowchart:
+    htmlLabels: false
+    rankSpacing: 20
+    nodeSpacing: 24
+    padding: 10
+---
+flowchart TB
+    accTitle: Agent memory architecture
+    accDescr: Session events are saved as history. Separate capture and approval steps create a scoped memory store. Session bootstrap and query-based recall supply context to the prompt builder.
+
+    events["Session events"]
+    trace["Session history"]
+    capture["Extract and vet candidates"]
+    store[("Scoped memory store")]
+    snapshot["Load startup snapshot"]
+    query["New user prompt"]
+    recall["Retrieve relevant entries"]
+    builder["Assemble model input"]
+    request["Model request"]
+
+    events --> trace
+    events --> capture --> store
+    store --> snapshot --> builder
+    store -. Search index .-> recall --> builder
+    query --> recall
+    query --> builder
+    builder --> request
+
+    classDef events fill:#eaf0fb,stroke:#8b9ebd,color:#1c3558
+    classDef write fill:#e4f3ed,stroke:#7ca592,color:#1c493b
+    classDef read fill:#f1ecf8,stroke:#ab99c4,color:#402a5c
+    class events,trace,query,request events
+    class capture,store write
+    class snapshot,recall,builder read
