@@ -1,60 +1,74 @@
 ---
 title: Shell 执行与权限
-description: 通过截屏和目录读取理解 Agent Shell 的执行位置、权限归属、授权复用与步骤恢复。
+description: 用截图交付和目录读取理解 Agent Shell 在哪里执行、权限属于谁，以及授权后怎样继续原步骤。
 ---
 
-# Shell 执行与权限
+「截一张当前屏幕发给我」涉及采集、生成文件和交付。Agent 能描述屏幕，可能只是观察工具返回了画面。用户要拿到可打开的 PNG，还需要生成文件并将它交给界面。读取 `~/Documents` 也会遇到类似问题。前一步完成后，如果读文件被系统拒绝，用户需要从会话打开授权入口，才能继续读取。
 
-用户说「截一张当前窗口的图发给我」，Agent 可能调用专用的电脑操作工具，也可能让 Shell 调用系统截屏程序。两条路径都能生成 PNG，但运行进程、授权对象和文件去向可能不同。同一个桌面应用里，**主程序能看到屏幕，任务 Shell 仍可能截不到图**。
-
-Shell 是 Environment 提供的执行接口。一条命令也会经过其他三层。Workspace 接收授权并展示结果，Harness 选择工具和解释返回值，Runtime 绑定执行设备、启动进程并维护调用状态。对照 [Environment 概览](environment.md)、[Harness 工具系统](harness-tools.mdx) 和 [Runtime 概览](runtime.md)。
+这两类任务都要回答三个问题。**谁实际执行这一步？用户已经给过这个身份所需的权限吗？授权后继续的是哪一次调用？**
 
 ## 演示授权与恢复
 
+在「截取指定窗口」和「读取 Documents」之间切换。点「模拟授权」继续等待中的操作，再点「再次执行」观察权限仍覆盖当前操作时如何直接返回结果。演示把目录授权限定在当前任务内。是否能跨任务沿用目录授权，取决于系统许可、产品策略和用户选择。
+
 <ShellPermissionFlow />
 
-## 一条命令经过哪些权限检查
+## 先找到执行命令的进程
 
-先确定命令实际运行在哪台设备，以及由哪个进程启动。相同的 `~/Documents` 在本机、云容器和 SSH 主机中指向各自环境里的目录。执行器报告在线，只说明它能接收任务。
+Harness 选择工具、生成参数并解释结果。Runtime 把工具调用交给会话绑定的执行器，同时跟踪调用状态。Environment 提供实际的 Shell、文件系统和系统服务。Workspace 显示授权入口和可打开的结果。这些角色可以运行在同一进程里，也可以分布在桌面应用、独立 helper 和远程服务上。 [四层架构](agent-anatomy.md) · [Runtime 概览](runtime.md)
 
-| 检查 | 决定什么 | 典型例子 |
-| --- | --- | --- |
-| 工具策略与审批 | Agent 能否调用工具，当前动作是否需要用户确认 | 允许 Bash，或要求确认超出工作区的操作 |
-| 进程与沙箱 | 该进程实际能访问哪些文件、网络和系统服务 | 工作区只读，指定输出目录可写 |
-| 系统隐私授权 | 操作系统是否允许这次调用的应用身份访问受保护资源 | macOS 的屏幕录制、辅助功能、文件与文件夹 |
-| 资源与账号权限 | 执行身份对具体目标拥有何种权限 | 目录可读但不可写，目标 App 尚未获准操作 |
+选本机运行时，Shell 可能由桌面主进程或本机执行服务启动。选云容器或 SSH 主机时，`~/Documents` 指向目标环境里的目录。执行器还决定一次调用是否启动一个新 Shell。若每次启动新进程，即使工作目录和文件仍在，前一条命令里的 `export` 也不会自动进入下一次调用。 [DeepSeek Harness 的 Shell 执行器](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/shell/README.md)
 
-以 macOS 为例，直接由应用启动的 helper 可以由该应用承担进程责任。任务执行器也可能采用独立进程身份，或让命令在截断隐私权限归属的边界内执行。排查时应核对实际负责该操作的身份、沙箱边界和系统设置里的授权对象。仅凭 Shell 名称、父进程名称或产品里的「完全权限」无法判断录屏是否可用。 [Apple 的进程归属说明](https://developer.apple.com/documentation/security/applying-launch-environment-and-library-constraints) · [macOS 屏幕录制权限](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) · [macOS 文件访问权限](https://support.apple.com/guide/security/secddd1d86a6/web)
-
-## 授权一次后，下次还会问吗
-
-系统授权应由**实际执行该操作的组件**检查。对持久的系统授权，同一用户在同一台设备上使用同一个获授权的应用身份，只要系统确认授权仍有效，就可以直接使用。系统授权被撤回、设备更换，或系统把另一个构建识别为不同应用时，需要重新检查并按结果引导。系统有时要求重启执行组件，重开后也应复查。 [Apple 的录屏设置](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) · [Claude Code 的首次授权流程](https://code.claude.com/docs/en/computer-use#enable-computer-use)
-
-| 授权范围 | 首次缺权时 | 已经授权时 |
-| --- | --- | --- |
-| 截取屏幕或指定窗口 | 提示给负责采集的应用开启录屏 | 沿用仍有效的录屏授权，应用继续检查本次截图的目标范围 |
-| 点击、输入或读取无障碍信息 | 需要时打开辅助功能设置 | 沿用仍有效的辅助功能授权，目标 App 仍按产品策略检查 |
-| 访问指定文件夹 | 产品缺少目录授权时引导选择文件夹，系统权限不足时说明对应系统设置 | 范围覆盖当前路径和读写意图时直接继续。跨任务复用取决于产品提供的持久授权和用户选择 |
-
-同一次授权可以服务多个需要相同能力的操作。前提是这些操作都走能声明权限需求的执行入口。对于任意 Bash 脚本，工具可以报告已知的结构化失败，但单靠命令文本或退出码，往往无法判断失败来自系统隐私权限、沙箱、目标路径还是程序本身。将常见操作做成专用工具，才能在开始前准确给出引导。
-
-## 几类产品如何划分执行边界
-
-| 产品 | 执行和权限的分工 |
+| 检查 | 需要知道什么 |
 | --- | --- |
-| **Codex** | Shell 受任务的权限配置和沙箱控制。Computer Use 另有系统录屏、辅助功能和目标 App 授权。自托管环境可以在用户指定的环境中运行执行端。 [Shell 沙箱](https://learn.chatgpt.com/docs/sandboxing) · [Computer Use 权限](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals) · [自托管执行端](https://developers.openai.com/api/docs/guides/agents-api/environments/self-hosted) |
-| **Claude Code** | Bash 可使用操作系统沙箱限制文件和网络。桌面操作由内置 `computer-use` MCP 工具提供，有自己的首次授权流程。 [Bash 沙箱](https://code.claude.com/docs/en/sandboxing) · [Computer Use](https://code.claude.com/docs/en/computer-use) |
-| **DeepSeek Harness** | Profile 可选择本地或沙箱执行器。Shell 工具还区分按调用启动进程与持久 Shell。判断权限和环境变量能否跨调用复用，要查实际加载的组合。 [Shell 执行器源码说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/shell/README.md) |
-| **Hermes Agent、OpenClaw** | Hermes 的终端对应可选的本机、Docker、SSH 等后端。OpenClaw 的 `exec` 可以去 Gateway、沙箱或配对节点。权限要在实际执行的目标上核对。 [Hermes 终端后端](https://hermes-agent.nousresearch.com/docs/developer-guide/terminal-environment-plugin) · [OpenClaw Exec](https://docs.openclaw.ai/tools/exec) |
-| **WorkBuddy** | 产品文档提供本地产物预览和单独的「上传到云端」入口，可以分别设计文件可见和跨设备共享。公开资料无法确认消费版任意 Bash 命令的完整权限策略。 [结果查看与上传](https://www.workbuddy.cn/docs/workbuddy/Results) |
+| 设备与执行器 | 命令跑在哪，执行器当前能否接任务？ |
+| 工具与任务策略 | Agent 能否发起这个调用，用户允许访问哪些目标和范围？ |
+| 进程与系统边界 | 该进程的沙箱、文件权限与应用身份允许访问目标资源吗？ |
 
-## 截图兼容和通用权限恢复的差别
+在 macOS 上，Apple 区分父进程与 *responsible process*（系统认定的责任进程）。主程序、截图 helper 和通用 Shell 即使属于同一用户，也可能走不同的隐私授权链路。排查时核对真正访问资源的组件、运行配置以及系统设置中的授权对象。「设备在线」回答连接问题，「完全权限」一类产品设置表达任务范围，录屏和文件夹访问仍由系统及执行环境检查。 [Apple 的进程归属说明](https://developer.apple.com/documentation/security/applying-launch-environment-and-library-constraints) · [macOS 录屏设置](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) · [macOS 文件访问权限](https://support.apple.com/guide/security/secddd1d86a6/web)
 
-桌面 Agent 可以为一种截屏调用接上录屏引导，在权限有效后生成 PNG。这能打通截图需求。换成另一个执行入口，或者把任务换成读取受保护的目录，能否继续还取决于是否共用了下面的执行机制。
+## 同一套机制怎样服务两种权限
 
-1. **声明能力和目标。** 截图工具声明窗口或整屏、所需权限和交付方式。文件工具声明目标路径及读写意图。执行端在真正读取、写入或采集之前检查，拒绝时返回结构化原因。窗口已经消失时，返回目标失效，由用户重新选择。
-2. **记录被阻塞的步骤。** 执行端把缺权结果连同原调用 ID 返回 Runtime。Workspace 给出针对实际授权对象的入口，并在授权后复查。等待状态保存调用范围和阶段，使应用重开后还能找回同一步。
-3. **确认能否继续。** 确定操作尚未开始时，用原调用 ID 继续。已经完成的步骤复用结果。如果某个 Shell 脚本可能已经修改文件或调用外部服务，先核实结果。通用自动重试适用于已知可以安全恢复的操作。 [Claude Managed Agents 的工具与会话恢复](https://www.anthropic.com/research/managed-agents)
-4. **明确产物去向。** 区分供模型观察的截图、用户在本机能打开的 PNG、同步到服务端的文件。右侧预览可以从本地文件读取。需要跨设备查看或分享时，产品应说明会同步哪些数据。
+![授权与续跑流程。执行器检查所需权限，缺权时记录调用并引导用户授权，复查通过后继续原步骤，拒绝或目标失效时返回结果。](/images/anatomy/shell-permission-recovery.svg)
 
-验收时可以用两条任务验证同一条恢复链路。第一条先在缺录屏权限时截指定窗口，授权重开后回到原会话出图，再发同类任务验证直接出图。第二条先完成一个独立步骤，再访问缺权的 `Documents` 测试文件，选择文件夹后只继续那次读取。两个场景都应能在界面里看到缺少哪项权限、操作是否已经开始，以及产物保存在哪里。
+### 截图的授权对象由采集方式决定
+
+若专用截图工具由独立 helper 采集，就由实际采集组件检查录屏。若桌面应用另有受限的 Shell 截图路径，则按该路径实际使用的系统身份检查。单纯采集屏幕只需要相应的采集权限。点击、输入和读取无障碍树各自走适用的授权。为任意 Shell 开放主程序已有的系统权限，会扩大其他脚本能访问的资源范围。 [macOS 录屏设置](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) · [Claude Code 电脑操作授权](https://code.claude.com/docs/en/computer-use)
+
+同一用户、设备与应用身份的录屏授权仍有效时，可以直接采集。若系统要求重开，先确认正确的执行组件已重新上线并复查权限。如果原调用仍在等待，可以继续原调用。如果运行时已经结束该调用，同一聊天里的后续执行应记为**新调用**。截指定窗口时还要重新确认窗口存在。窗口关闭后，提示重新选择目标，避免把采集范围扩大到整屏。
+
+交付记录应能回答**画面是否给了模型、用户是否能打开文件、文件是否上传或共享**。 本机 PNG 可以直接用于预览。跨设备交付需要走产品明确的同步或分享路径。执行器确认文件可打开后，界面再报告截图完成。
+
+### 文件夹选择器的授权范围由这次读取决定
+
+让测试任务先向工作目录里的 `steps.txt` 追加一行 `STEP-1`，再用文件工具读取一个确实被系统拒绝访问的测试文件。此时保留已经完成的写入，文件工具返回结构化的缺权原因，界面显示实际目标和「授权访问此文件夹」。
+
+用户选中目录后，持有有效访问权限的组件校验目标，读取原调用所需的文件或行范围，再按原调用 ID 返回内容。能打开选择器和能读到目标是两个检查。测试时先观察原读取确实被拒绝，再核对授权后的返回内容和磁盘上只有一行 `STEP-1`。同级文件夹可能本来就可读，目录位置只能用来布置测试。取消、拒绝或选错目录时，记录结果并保持文件内容不可见。 [macOS 文件访问控制](https://support.apple.com/guide/security/secddd1d86a6/web)
+
+## 运行时如何确认该续跑哪一步
+
+| 运行状态 | 下一步 |
+| --- | --- |
+| 确认目标操作还未执行 | 保留原调用 ID，核对设备、授权对象、目标和范围。复查通过后继续该操作 |
+| 操作已经完成且结果已保存 | 返回已有结果。重复点击和迟到回调不应重新执行 |
+| 进程退出或断连，副作用未知 | 先核实结果。对可能已经追加文件或调用远端服务的脚本，保留现场，交由用户决定是否重试 |
+| 用户取消、授权失效或目标改变 | 结束本次等待并向会话报告具体原因。目标变化后重新校验 |
+
+Runtime 可以按会话和工具调用 ID 保存等待原因、执行阶段和结果引用。授权回调关联同一设备与目标，并以幂等方式更新状态。这样系统重开、界面重复点击和回调迟到时，执行器仍能判断该继续还是返回已保存的结果。未知脚本报 `Operation not permitted` 时，先核实具体失败的操作。系统授权、沙箱规则、路径与账号权限都可能影响结果。 [工具执行与审批](harness-tools.mdx) · [Claude Managed Agents 的运行架构](https://www.anthropic.com/research/managed-agents)
+
+## 公开产品如何划分执行与授权
+
+| 产品 | 公开资料能支持的结论 |
+| --- | --- |
+| **DeepSeek Harness** | Shell 提供本地和沙箱执行器，也区分按调用启动新进程与持久 Shell。检查正在使用的 profile 和执行器组合，才能知道命令实际在哪跑、进程状态能否跨调用复用。 [Shell 执行器](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/shell/README.md) |
+| **Codex** | Shell 有任务级沙箱和审批策略。Computer Use 有系统录屏、辅助功能和目标应用授权。 [Shell 沙箱](https://learn.chatgpt.com/docs/sandboxing) · [Computer Use 权限](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals) |
+| **Claude Code** | Bash 沙箱约束文件与网络。桌面操作走 `computer-use` 工具和对应的首次授权。 [Bash 沙箱](https://code.claude.com/docs/en/sandboxing) · [Computer Use](https://code.claude.com/docs/en/computer-use) |
+| **Hermes Agent、OpenClaw** | Hermes 的终端后端可以是本机、Docker 或 SSH。OpenClaw 的 `exec` 可以发往网关、沙箱或配对节点。两者都要到实际执行的环境核对权限。 [Hermes 终端配置](https://hermes-agent.nousresearch.com/docs/user-guide/configuration) · [OpenClaw Exec](https://docs.openclaw.ai/tools/exec) |
+| **Manus** | Cloud Computer 提供常驻云端环境。桌面端的 My Computer 则使用本机资源。 [Cloud Computer](https://help.manus.im/en/articles/15392111-what-is-the-cloud-computer) · [My Computer](https://www.manus.im/nl/blog/manus-my-computer-desktop) |
+| **WorkBuddy** | 一次桌面实测中，用户开启录屏、重开应用并发消息要求继续后，任务里的 `screencapture` 生成了 PNG，右侧可以预览。实测确认了手动续跑和出图，Shell 的完整授权策略仍需独立验证。官方文档也把预览和上传列为不同操作。 [结果查看与上传](https://www.workbuddy.cn/docs/workbuddy/Results) |
+
+## 用两条任务验收
+
+1. **截图。** 在缺少录屏授权的测试环境里截屏。检查引导是否指向实际采集组件、重开后是否回到原会话，以及文件卡能否打开真实 PNG。再试已有授权、指定窗口已关闭和用户拒绝的情况。若产品承诺只在本机保存，还要验证同步记录。
+2. **目录读取。** 确认第一次读取确实被拒绝。用文件夹选择器授权一次，验证原调用读回已知内容，前一步留下的 `STEP-1` 恰好一行。取消、选错目录和重复提交都分别检查。
+3. **核对恢复记录。** 对照调用 ID、执行阶段和文件结果，确认系统是继续了原步骤，还是在同一会话发起了新调用。用不同种类的工具重复验收，确认授权后的恢复机制可以复用。

@@ -1,0 +1,30 @@
+---
+config:
+  htmlLabels: false
+  flowchart:
+    rankSpacing: 22
+    nodeSpacing: 48
+    padding: 8
+    wrappingWidth: 240
+---
+flowchart TB
+    accTitle: Shell 权限检查与步骤恢复
+    accDescr: 执行器检查当前操作的目标和权限。需要授权时记录调用 ID，引导用户授权。复查通过且调用尚未执行时继续，取消或检查失败时向会话返回原因。
+    check{"执行器检查目标和权限"}
+    check -->|已有权限| execute["执行当前步骤"]
+    check -->|缺少权限| wait["记录原调用 ID，引导授权"]
+    wait -->|用户授权| verify{"复查权限与执行状态"}
+    wait -->|取消或拒绝| endCall["向会话返回原因"]
+    verify -->|确认尚未执行| execute
+    verify -->|结果已保存| result["返回原调用的结果"]
+    verify -->|目标失效或状态未知| endCall
+    execute --> result
+
+    classDef control fill:#e2f2e8,stroke:#79a78d,color:#225440
+    classDef action fill:#f7ebd8,stroke:#bc9d76,color:#635033
+    classDef result fill:#e4eef8,stroke:#829db6,color:#28445e
+    classDef blocked fill:#f8e9e6,stroke:#bd8c84,color:#773e36
+    class check,verify control
+    class wait,execute action
+    class result result
+    class endCall blocked
