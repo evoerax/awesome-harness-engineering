@@ -1,0 +1,141 @@
+.diagram {
+  container-type: inline-size;
+  margin: 1rem 0 1.5rem;
+  padding: clamp(.875rem, 3%, 1.375rem);
+  border: 1px solid var(--dt-line);
+  border-radius: var(--dt-radius);
+  background: var(--dt-panel);
+  color: var(--dt-ink);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.options legend {
+  margin-block-end: .5rem;
+  padding: 0;
+  color: var(--dt-ink);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.options label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-block-size: 2.5rem;
+  padding-inline: .625rem;
+  border: 1px solid var(--dt-line);
+  border-radius: var(--dt-radius);
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.options label:has(:checked) {
+  border-color: var(--dt-accent);
+  background: var(--dt-bg);
+}
+
+.options label:has(:focus-visible) {
+  outline: 2px solid var(--dt-accent);
+  outline-offset: 2px;
+}
+
+.options input {
+  margin: 0;
+  accent-color: var(--dt-accent);
+}
+
+.diagram .path {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 1.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.options + .output {
+  margin-block-start: 1rem;
+}
+
+.diagram .path > li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: .35rem;
+  margin: 0;
+  padding: .625rem;
+  border-block-start: 2px solid var(--dt-accent);
+  background: var(--dt-bg);
+  font-size: .875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.path > li > span {
+  color: var(--dt-muted);
+  font-size: .8125rem;
+}
+
+.path > li:not(:last-child)::after {
+  position: absolute;
+  inset: 50% auto auto 100%;
+  inline-size: 1.375rem;
+  color: var(--dt-accent);
+  content: '→';
+  text-align: center;
+  transform: translateY(-50%);
+}
+
+.returnPath {
+  display: flex;
+  gap: .5rem;
+  margin-block-start: .75rem;
+  padding-block: .5rem 0;
+  border-block-start: 1px dashed var(--dt-accent);
+  color: var(--dt-ink);
+  font-size: .8125rem;
+}
+
+.returnPath > span:first-child {
+  color: var(--dt-accent);
+}
+
+.diagram .output > p {
+  margin: .6rem 0 0;
+  color: var(--dt-muted);
+  font-size: .875rem;
+}
+
+.branch {
+  margin-block-start: .875rem;
+  padding-block-start: .875rem;
+  border-block-start: 1px dashed var(--dt-accent);
+}
+
+@container (max-width: 32rem) {
+  .diagram .path {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+  }
+
+  .diagram .path > li {
+    border-block-start: 0;
+    border-inline-start: 2px solid var(--dt-accent);
+  }
+
+  .path > li:not(:last-child)::after {
+    inset: 100% auto auto .5rem;
+    content: '↓';
+    transform: none;
+  }
+}

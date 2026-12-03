@@ -1,0 +1,23 @@
+---
+config:
+  htmlLabels: false
+  flowchart:
+    rankSpacing: 30
+    nodeSpacing: 28
+    padding: 9
+    wrappingWidth: 240
+---
+flowchart LR
+    accTitle: 远程任务、画面与键鼠
+    accDescr: 产品按设备和会话放行三条路径。任务消息交给运行时，画面和键鼠由主机上持有相应系统授权的组件处理。
+    mobile["远程端"] <-->|设备配对| policy["产品的会话权限"]
+    policy <-->|指令与结果| task["任务运行时"]
+    capture["录屏授权与采集组件"] -->|实时画面| policy
+    policy -->|键鼠事件| input["辅助功能与操作组件"]
+
+    classDef device fill:#e4eef8,stroke:#829db6,color:#28445e
+    classDef control fill:#e2f2e8,stroke:#79a78d,color:#225440
+    classDef host fill:#f7ebd8,stroke:#bc9d76,color:#635033
+    class mobile device
+    class policy control
+    class task,capture,input host
