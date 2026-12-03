@@ -7,6 +7,7 @@ Harness 把用户意图、模型响应和工具反馈串成执行循环。它决
 
 ![组装上下文并请求模型。工具结果回到下一轮模型请求，最终回复返回给用户。](/images/anatomy/harness.svg)
 
+- [Agent 系统提示词](agent-system-prompt.md)比较八种 Harness 怎样组装基础指令、项目规则与运行时上下文。
 - [Context Compaction 上下文压缩](context-compaction.md)比较长任务中的会话历史、模型输入和外部状态。
 - [Agent 记忆](agent-memory.mdx)追踪经验如何跨会话写入、筛选、召回并进入模型请求。
 - [Harness 工具系统](harness-tools.mdx)通过五种实现对比工具注册、参数、执行权限和运行轨迹。

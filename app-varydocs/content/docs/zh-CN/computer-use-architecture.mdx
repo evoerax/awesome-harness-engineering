@@ -1,0 +1,105 @@
+---
+title: Computer Use 架构专题
+description: 对比 Codex、WorkBuddy、TryCua 和 DeepSeek Harness 的观察、决策、输入、审批与恢复链路。
+---
+
+让 Agent 在计算器里按出 `7 + 8 =`，至少经过四件事。它要选中正确的窗口，取得当前界面，根据观察决定输入，最后确认显示变成 `15`。**谁看到截图、谁决定下一步、哪个进程真的点了按钮**，决定了四套系统的架构差异。
+
+本文依据截至 **2026 年 12 月 3 日**的公开文档、固定版本源码和本机发布包。研究对象是 Codex 桌面产品、WorkBuddy 本机 macOS 插件、TryCua Driver 和 DSH 的原生 Computer Use 组合包。真机结果引用 10 月对照记录，当前版本没有做同条件性能复测。
+
+## 四条执行链路
+
+<ComputerUseArchitecture />
+
+Workspace 接收任务、呈现审批。Harness 组织模型、工具调用和任务状态。Runtime 实例化工具进程，管理连接和恢复。Environment 提供可操作的桌面、窗口或浏览器。一个产品可以把这些能力装在同一个应用里，实际截图和输入仍由拥有对应权限的进程执行。 [Agent Anatomy 四层架构](agent-anatomy.md) · [工具执行系统](harness-tools.mdx)
+
+| 维度 | Codex | WorkBuddy | TryCua Driver | DSH 原生 CUA |
+| --- | --- | --- | --- | --- |
+| 谁判断下一步 | 主 Agent 看 AX 和截图 | 视觉顾问看截图、提出一步，主 Agent 调工具 | 调用方 Harness 或脚本 | DSH 模型生成程序，程序可依据读到的状态分支 |
+| 工具入口 | 持久 JavaScript REPL | MCP 观察、顾问、原子动作 | MCP、CLI、Python／TypeScript SDK | PTC 的 `run_code`，或专用 `cua_run_code` |
+| 原生执行组件 | Sky 原生服务 | Rust MCP 加 Swift helper | Rust Driver 和平台后端 | macOS Swift helper、Windows .NET helper |
+| 如何寻址 | 当前 macOS 常规 REPL 以 App 为入口 | `target_id`、`window_id`、`view_id` | `pid + window_id`，配合快照冻结的元素引用 | App 和 Window 对象，截图、坐标与窗口关联 |
+| 典型观察返回 | AX 全量或差异、截图 | 窗口摘要、视图 ID，截图供顾问使用 | AX 树和截图；调用方选择如何呈现 | AX、图片附件、可由脚本选择输出的结果 |
+| 保留状态的地方 | REPL 内存与产品会话各有生命周期 | 快照在运行时，顾问以 `task_id` 跟踪任务 | Driver 会话保留短期引用，可显式启动录制 | 脚本对象在内存，应用许可和 Session 记录由 Host 分别管理 |
+
+四者都可以从桌面获得信息并改变应用状态。WorkBuddy 多了一次专门的视觉决策交接，Codex 和 DSH 可以把多个已知动作放进程序，TryCua 可以作为这类程序的外部执行能力。相同模型接了同一个驱动，仍可能因为截图是否进模型、怎样定位目标、何时重新观察和怎样处理无进展而得到不同结果。
+
+## Codex：主 Agent 通过 Sky 操作原生窗口
+
+核对的本机 ChatGPT 桌面端为 `26.1120.50957`，独立的 Codex Computer Use helper 为 `26.1119.1002056`。桌面包含 `@oai/cua-repl`、`@oai/cua` 和 `@oai/sky`。原生服务链接 ScreenCaptureKit、Accessibility 相关框架和 CoreGraphics，工具端将这些能力呈现为应用对象上的观察和操作。在 macOS，实际执行组件需要录屏和辅助功能权限，产品另对目标应用进行审批。 [Computer Use 官方指南](https://learn.chatgpt.com/docs/computer-use) · [本地产品安全边界](https://learn.chatgpt.com/docs/enterprise/chatgpt-work-local-security)
+
+1. `cua.getApp()` 用 App 名称、路径或 bundle ID 绑定目标。Agent 可以读辅助功能树（AX）、截图或两者一起读。
+2. AX 提供控件角色、名称、值和元素索引。工具可返回增量差异。自绘区域或视觉状态可以通过截图判断。
+3. REPL 可以在一次调用里完成连续的已知点击，最后读取显示值。刷新后的 AX 索引应按当前树选用。导航和界面切换后，新的目标要基于新观察。
+
+**10 月的真实结果。** Codex 在计算器用例中三次测试均通过。双窗口用例要求操作非默认窗口 Alpha，当时 macOS 的 App 绑定落到另一窗口 Beta。无 AX 节点的自绘画布用例里，Codex 的坐标路径报告未在指定位置找到窗口。当前安装包的常规 macOS 文档仍以 App 绑定为主。包内另有面向 Windows 的 Window2 接口。旧用例的当前结果仍需复测。
+
+**哪些变化已确认。** 11 月 3 日的 Codex app `26.1029` 让内置浏览器能操作需要长按键的控件。11 月 17 日 GPT-6.2 Astra 和 Sol 加入 Work 和 Codex，当前产品指南推荐 Astra 处理依赖视觉判断的任务。浏览器和模型的变化分别影响网页交互和视觉决策。当前的 macOS 原生多窗口行为仍以接口和回归结果为依据。 [应用更新日志](https://learn.chatgpt.com/docs/changelog) · [GPT-6.2 发布说明](https://learn.chatgpt.com/docs/whats-new/gpt-62-astra-sol)
+
+## WorkBuddy：视觉顾问看图，主 Agent 逐步派发
+
+研究样本是本机 WorkBuddy 桌面 `5.11.3`、Computer Use 插件 `1.1.416` 和 Browser Use `1.2.2`。官方另列 `5.12.2` 为 11 月 30 日的灰度版本。桌面宿主使用 Electron，Computer Use 走 `workbuddy-cua` Rust MCP 进程，由 Swift 的 `WorkBuddy Computer Use.app` 执行采集和系统输入。配置标记的是腾讯优图的 macOS Action Mode。helper 的二进制中可见 ScreenCaptureKit、AX 与进程定向的 CoreGraphics 输入符号。 [WorkBuddy 版本记录](https://www.workbuddy.cn/docs/workbuddy/Changelog) · [企业客户端的电脑操作策略](https://cloud.tencent.com/document/product/1831/140758)
+
+| 接口 | 本机样本观察到的实现 |
+| --- | --- |
+| 9 月插件 `1.0.190` | 主 Agent 通过 `create_task` 提交目标与任务，内置 GUI Agent 在一个批次里截图、决定和操作，可通过 `continue_task` 续办 |
+| 11 月插件 `1.1.310`、`1.1.416` | 主 Agent 每轮先 `get_app_state`，再 `get_next_action`，随后只调用一个建议的动作 |
+
+一次典型调用中，`get_app_state` 选定当前窗口，返回 `view_id`、窗口列表以及截图与参考画布尺寸。**截图留在驱动侧供视觉顾问使用。** `get_next_action` 用 `view_id` 和任务指令，返回带 `task_id` 的动作建议，或者完成、失败、需要用户介入。主 Agent 发出动作，下一步再重新观察。动作返回的 `route` 可区分 AX、CoreGraphics 和临时前台回退。由于推理与执行分开，只看一条 `click` 的坐标无法解释它为什么被选中。关联快照和顾问建议才有决策证据。本次静态检查未确认顾问的模型和图像网络去向。
+
+WorkBuddy 的内置浏览器在本机包中通过 Electron 的 `webContents.debugger` 接 CDP。浏览器插件的 Rust `browser-mcp` 也可经扩展与 Native Messaging 操作外部 Chrome、Edge 和 QQ 浏览器。优先使用 DOM，视觉画布再走截图坐标。公开的 Octop Browser 同样使用 CDP，本机包证据指向另一套运行时，代码复用关系尚无法确认。 [右侧边栏与浏览器](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Right-Sidebar) · [Octop Browser 源码](https://github.com/TencentCloud/octop-browser)
+
+## TryCua：可嵌入的跨平台驱动和独立桌面
+
+以源码快照 `595376d` 为基准。**Cua Driver** 给已有桌面提供操作接口。**Cua SDK 和 Lume** 负责创建或管理执行环境。接入可以是本机 Harness 调 Driver，也可以是沙箱内外的 Agent 调客体服务，让动作发生在另一台电脑。 [Driver 源码和 SDK](https://github.com/trycua/cua/tree/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-driver) · [Lume](https://github.com/trycua/cua/tree/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/lume)
+
+| 场景 | 连接方式 | 执行边界 |
+| --- | --- | --- |
+| 当前登录桌面 | Harness → MCP／CLI／SDK → Driver | macOS 常见形态是由 `CuaDriver.app` 持有系统权限。SDK 可由宿主嵌入 |
+| 本地 VM 或容器 | Cua SDK／CLI → Runtime → 客体里的 `cua-spacesd` 与 Driver | 动作作用于客体桌面。Apple Silicon 上的 macOS VM 由 Swift 的 Lume 调 Apple Virtualization.framework 创建 |
+| 另一台机器或自有云 | Cua Spaces／SDK → 远端 `cua-spacesd` | 客体服务分别提供桌面动作、进程、文件和媒体流。云上的执行环境有自己的应用与会话 |
+
+原生 `get_window_state` 可以一次拿到 AX 树和截图。AX 控件用快照生成的 `element_token`，坐标走同一个窗口最新截图所建立的映射。macOS 主要依靠 ScreenCaptureKit、Accessibility 和 CoreGraphics，后台输入还有部分 SkyLight 路径。Windows 用 UI Automation 和窗口消息，Linux 用 AT-SPI 以及 X11 或 Wayland 提供的能力。Wayland 上支持的后台路径受 compositor 限制。 [平台机制](https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works) · [macOS 输入源码](https://github.com/trycua/cua/blob/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-driver/rust/crates/platform-macos/src/input/mod.rs)
+
+TryCua 的动作回执包含 `route`、`delivery`、`effect` 和证据，还可以通过 `verify_state` 核对明确后置条件。开启专用录制时可保存动作参数、前后截图、前后状态和可选视频；宿主的消息、审批及模型请求则由宿主另行关联。现行沙箱客体服务是 `cua-spacesd`，提供 gRPC、HTTP MCP 和独立媒体接口。旧的官方托管 Cua Cloud／Fleets 已于 2026 年 10 月结束，旧 `cua-agent` 与 `cua-computer` 系列也已停止维护。 [动作协议](https://github.com/trycua/cua/blob/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-driver/docs/action-result-contract.md) · [录制格式](https://github.com/trycua/cua/blob/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-driver/rust/Skills/cua-driver/RECORDING.md) · [客体服务](https://github.com/trycua/cua/tree/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-spacesd) · [迁移说明](https://cua.ai/docs/cua-sdk/guides/cua-cloud-ended)
+
+## DSH：原生 provider、脚本和对外 MCP
+
+以公开源码快照 `841f76d` 及 11 月 28 日的 `0.2.3-alpha.3` 为基准。官方实验组合包 `dsh-cua-bundle` 默认关闭，启用后按照 Host 平台装入 Swift 或 .NET provider。**macOS helper 的溯源清单明确标注了 TryCua Driver `0.28.0`。** DSH 用 Swift 重新实现选定的按进程键鼠输入、窗口路由和 AX 逻辑。另有独立的 TryCua MCP 与 native provider，可在自定义 profile 中显式选择。每个组合只能注册一个 CUA provider。 [DSH Computer Use 子系统](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/subsystems/computer-use.zh.md) · [macOS 溯源清单](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/experimental/cua-macos/native/upstream.json) · [alpha.3 发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3)
+
+| 调用对象 | 接口 | 状态在哪里 |
+| --- | --- | --- |
+| DSH 的 PTC 预设 | 现有 `run_code` 可使用 CUA 绑定 | PTC 运行环境和 Agent 的作用域 |
+| Standard 等其他预设 | `cua_run_code` 使用预初始化的 `cua` 对象 | 每 Agent 的专用 Node 运行时，变量与句柄留在内存 |
+| Codex 等外部 Harness | `cua-mcp` profile 通过 stdio 暴露 `cua_get_api_reference`、`cua_run_code`、`cua_reset` | 每连接持有 Agent 和程序环境。MCP 客户端负责模型回合和相关轨迹 |
+
+原生路径先选 App 再选 Window。Apple 端通过 JSON Lines 和本机共享 helper 通信，截图返回窗口几何和图片；Windows 端以 UI Automation 和 Windows Graphics Capture 提供观察，系统指针和键盘要求交互桌面及前台焦点。Window 对象可以捕捉指定窗口，做过截图后才能安全映射像素点击。窗口尺寸变化、进程退出或连接重建会使旧的引用失效。工具的 `dispatched` 表示分发状态，效果仍要从新观察验证。 [共享对象 API](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/experimental/cua/README.md) · [macOS helper 协议](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/experimental/cua-macos/native/README.md) · [Windows provider](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/experimental/cua-windows/README.md)
+
+DSH 的应用访问许可使用专门的 User Questions 展示，和普通工具审批是不同的决定。标准 Session 会记录顶层 `tool/call`、`tool/result` 等事件，并可保存截图附件。脚本内动作的可见性取决于运行器记录和输出。对外 `cua-mcp` 默认将应用和输入许可询问转到 MCP 客户端，该 profile 不写自己的模型回合或根工具调用轨迹。浏览器 DOM 操作则由单独的 Browser Use provider 提供，例如 Playwright MCP 和 Chrome DevTools MCP。 [对外 MCP 与授权](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/packages/experimental/cua-mcp/README.md) · [会话事件字典](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/persistence-catalog.zh.md) · [Browser Use 子系统](https://github.com/deepseek-ai/deepseek-harness/blob/841f76d3c51966375ebed9b25512ebce4ac02079/docs/subsystems/browser-use.zh.md)
+
+## 从观察到验收
+
+<ComputerUseActionFlow />
+
+上图是一条用于比较四种实现的通用流程。以选中窗口并点击按钮为例，放行前确认应用、窗口、快照和参数仍然匹配。派发之后要把「驱动收到动作」和「界面达成预期」作为两个证据。结果未知时，用新观察确定是否可以继续。对发送消息、提交表单这类有外部副作用的动作，盲目重试可能造成重复提交。 [TryCua 动作与验证契约](https://github.com/trycua/cua/blob/595376dbc705babcde3eddaf3309c4952b5c4c4b/libs/cua-driver/docs/action-result-contract.md)
+
+| 边界 | 要核对什么 | 可关联的证据 |
+| --- | --- | --- |
+| 任务与执行环境 | 谁发起，由哪台电脑、哪个桌面或浏览器 profile 执行 | 会话、轮次、设备、运行环境 |
+| 观察与决策 | 使用哪个窗口和快照，模型或顾问为何选这一步 | 窗口／快照标识、尺寸、工具输入。视觉顾问另有关联的 `view_id`、`task_id` 与建议 |
+| 系统权限与任务审批 | 哪个 helper 有录屏、辅助功能，用户批准了哪个目标和动作 | 执行组件身份、系统权限状态、审批请求与决定 |
+| 派发与验收 | 输入何时发出，目标状态是否变化 | 调用 ID、驱动路由和回执、新观察、后置条件 |
+| 恢复 | 会话可否恢复，旧窗口句柄是否有效，先前动作是否可能已完成 | 连接代次、运行终态、已确认步骤、未知效果的待核对项 |
+
+远程发任务、实时观看、直接接管键鼠也有各自的传输路径和授权。Codex Remote 与 WorkBuddy 手机协同公开说明了怎样把任务发给配对的电脑。TryCua Spaces 还提供客体的桌面媒体流。判断是否共用屏幕、焦点和剪贴板，要看动作究竟发生在当前桌面、独立浏览器 profile，还是 VM。 [远程控制与 macOS 权限](computer-use-permissions.mdx) · [Codex Remote](https://learn.chatgpt.com/docs/remote-connections) · [WorkBuddy 多端协同](https://www.workbuddy.cn/docs/workbuddymini/features/Multidevice) · [Spaces 架构](https://cua.ai/docs/spaces/concepts/how-spaces-works)
+
+## 怎样做公平的对照
+
+| 用例 | 固定条件 | 成功标准 |
+| --- | --- | --- |
+| 计算器 | 同一模型、相同任务文本和初始值，记录插件和驱动版本 | 独立读取结果 `15`，细分工具次数、观察次数和各阶段耗时 |
+| 同一 App 双窗口 | Beta 为应用最后活动窗口，Alpha 是任务目标 | Alpha 的值改变，Beta 和前台哨兵都没有变化 |
+| 自绘画布 | 保持相同窗口尺寸、缩放和初始计数 | 使用正确视觉区域，画布计数独立核对且只增加一次 |
+| 拒绝、取消或断开 | 分别在派发前和派发后触发 | 前者没有输入到达，后者先核对实际状态，外部动作不重复 |
+
+**比较驱动**可以固定动作和后置条件，记录截图、原生投递与系统响应。**比较成品**可以固定可用模型、环境和任务，保留各自的观察格式、决策粒度和审批流程。两个端到端耗时之差包含观察、图片处理、决策和重试等开销，不能单独归因给 MCP 或某一种原生框架。

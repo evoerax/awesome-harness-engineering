@@ -28,6 +28,7 @@
             "label": "Harness",
             "pages": [
               "harness",
+              "agent-system-prompt",
               "context-compaction",
               "agent-memory",
               "harness-tools"
@@ -45,7 +46,9 @@
               "environment",
               "browser-use",
               "browser-control",
-              "shell-permissions"
+              "computer-use-architecture",
+              "shell-permissions",
+              "computer-use-permissions"
             ]
           }
         ]
